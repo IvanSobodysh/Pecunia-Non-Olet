@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d129c756c4bd0af4d914d6c5cb259aa3, type: 3}
+  m_Name: ItemCatalog
+  m_EditorClassIdentifier: Pecunia.Game::Pecunia.Data.ItemCatalog
+  items:
+  - {fileID: 11400000, guid: 11aa22bb33cc44dd55ee66ff77889900, type: 2}
+  - {fileID: 11400000, guid: 22bb33cc44dd55ee66ff7788990011aa, type: 2}
+  - {fileID: 11400000, guid: 33cc44dd55ee66ff7788990011aa22bb, type: 2}
+  - {fileID: 11400000, guid: 44dd55ee66ff7788990011aa22bb33cc, type: 2}
+  - {fileID: 11400000, guid: 55ee66ff7788990011aa22bb33cc44dd, type: 2}
