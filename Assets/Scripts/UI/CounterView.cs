@@ -1,0 +1,305 @@
+using System.Collections.Generic;
+using Pecunia.Core;
+using Pecunia.Data;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.UI;
+
+namespace Pecunia.UI
+{
+    public sealed class CounterView : MonoBehaviour
+    {
+        [SerializeField] ItemCatalog catalog;
+        [SerializeField] HeroCatalog heroes;
+        [SerializeField] RarityTable rarityTable;
+        [SerializeField] int seed = 23012;
+        [SerializeField] int startingMoney = 80;
+
+        Counter counter;
+        Font font;
+        RectTransform stockRoot;
+        RectTransform visitRoot;
+        Text moneyLabel;
+        Text statusLabel;
+        bool inspecting;
+
+        void Awake()
+        {
+            counter = new Counter(catalog, heroes, rarityTable, new SeededRng(seed), startingMoney);
+            counter.Changed += Rebuild;
+            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            EnsureEventSystem();
+            BuildCanvas();
+            counter.NextCustomer();
+        }
+
+        void OnDestroy()
+        {
+            if (counter != null)
+                counter.Changed -= Rebuild;
+        }
+
+        void Update()
+        {
+            if (inspecting)
+                counter.TickInspection(Time.deltaTime);
+        }
+
+        void Rebuild()
+        {
+            if (moneyLabel != null)
+                moneyLabel.text = "Гроші: " + counter.Money;
+
+            CustomerVisit visit = counter.Visit;
+            if (visit == null || visit.fled)
+                inspecting = false;
+
+            RebuildStock();
+            RebuildVisit();
+        }
+
+        void RebuildStock()
+        {
+            if (stockRoot == null)
+                return;
+
+            Clear(stockRoot);
+            IReadOnlyList<ItemInstance> items = counter.Stock.Items;
+            if (items.Count == 0)
+            {
+                AddLine(stockRoot, "Склад порожній.");
+                return;
+            }
+
+            for (int i = 0; i < items.Count; i++)
+            {
+                ItemInstance item = items[i];
+                ItemDef def = catalog != null ? catalog.Find(item.defId) : null;
+                string name = def != null ? def.displayName : item.defId;
+                AddLine(stockRoot, name + "   ·   стан " + item.condition);
+            }
+        }
+
+        void RebuildVisit()
+        {
+            if (visitRoot == null)
+                return;
+
+            Clear(visitRoot);
+            CustomerVisit visit = counter.Visit;
+            if (visit == null || visit.hero == null)
+            {
+                AddLine(visitRoot, "Нікого немає.");
+                return;
+            }
+
+            ItemDef def = catalog != null && visit.item != null ? catalog.Find(visit.item.defId) : null;
+            string itemName = def != null ? def.displayName : "річ";
+            if (visit.fled)
+            {
+                AddLine(visitRoot, visit.hero.name + " зривається і йде.");
+                return;
+            }
+
+            string verb = visit.intent == DealIntent.Sell ? "продає" : "купує";
+            AddLine(visitRoot, visit.hero.name + " (" + HeroTitle(visit.hero.typeId) + ") " + verb + " «" + itemName + "» за " + visit.price);
+            if (visit.intent == DealIntent.Sell)
+                AddLine(visitRoot, "Нерви: " + Mathf.RoundToInt(visit.nervousness));
+
+            var facts = new List<string>();
+            ItemFacts.Write(def, visit.item, visit.claimedCondition, visit.revealedFacts, facts);
+            for (int i = 0; i < facts.Count; i++)
+                AddLine(visitRoot, facts[i]);
+
+            if (visit.intent == DealIntent.Sell && visit.revealedFacts == 0)
+                AddLine(visitRoot, "Під лупою ще нічого не видно.");
+        }
+
+        void Accept()
+        {
+            CustomerVisit visit = counter.Visit;
+            if (visit == null || visit.fled)
+                return;
+
+            if (visit.intent == DealIntent.Sell && counter.Money < visit.price)
+            {
+                statusLabel.text = "Не вистачає грошей.";
+                return;
+            }
+
+            if (!counter.TryAccept())
+            {
+                statusLabel.text = "Угода не вийшла.";
+                return;
+            }
+
+            inspecting = false;
+            statusLabel.text = "Угоду укладено.";
+        }
+
+        void ToggleInspect()
+        {
+            CustomerVisit visit = counter.Visit;
+            if (visit == null || visit.fled || visit.intent != DealIntent.Sell)
+            {
+                inspecting = false;
+                statusLabel.text = "Оглядати можна лише чужий товар.";
+                return;
+            }
+
+            inspecting = !inspecting;
+            statusLabel.text = inspecting ? "Лупа працює. Кожна секунда відкриває властивість." : "Лупу прибрано.";
+        }
+
+        void BuildCanvas()
+        {
+            var canvasObject = new GameObject("CounterCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            var canvas = canvasObject.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            var scaler = canvasObject.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920, 1080);
+
+            var panel = CreateRect("Panel", canvasObject.transform);
+            Stretch(panel);
+            panel.gameObject.AddComponent<Image>().color = new Color(0.12f, 0.1f, 0.08f, 0.94f);
+
+            moneyLabel = CreateText("Гроші", panel, 36, TextAnchor.UpperLeft);
+            Place(moneyLabel.rectTransform, 40f, -24f, 700f, 48f);
+
+            statusLabel = CreateText("", panel, 24, TextAnchor.UpperLeft);
+            Place(statusLabel.rectTransform, 40f, -78f, 1200f, 36f);
+
+            CreateText("Склад", panel, 30, TextAnchor.UpperLeft);
+            var stockTitle = panel.GetChild(panel.childCount - 1).GetComponent<Text>();
+            Place(stockTitle.rectTransform, 40f, -130f, 800f, 40f);
+
+            stockRoot = CreateRect("Stock", panel);
+            stockRoot.anchorMin = new Vector2(0f, 0f);
+            stockRoot.anchorMax = new Vector2(0f, 1f);
+            stockRoot.pivot = new Vector2(0f, 1f);
+            stockRoot.anchoredPosition = new Vector2(40f, -180f);
+            stockRoot.sizeDelta = new Vector2(860f, -360f);
+            AddList(stockRoot);
+
+            var visitTitle = CreateText("Клієнт", panel, 30, TextAnchor.UpperLeft);
+            Place(visitTitle.rectTransform, 960f, -130f, 800f, 40f);
+
+            visitRoot = CreateRect("Visit", panel);
+            visitRoot.anchorMin = new Vector2(0f, 0f);
+            visitRoot.anchorMax = new Vector2(0f, 1f);
+            visitRoot.pivot = new Vector2(0f, 1f);
+            visitRoot.anchoredPosition = new Vector2(960f, -180f);
+            visitRoot.sizeDelta = new Vector2(900f, -360f);
+            AddList(visitRoot);
+
+            MakeButton(panel, "Наступний клієнт", new Vector2(40f, 36f), NextCustomer);
+            MakeButton(panel, "Укласти угоду", new Vector2(420f, 36f), Accept);
+            MakeButton(panel, "Лупа", new Vector2(800f, 36f), ToggleInspect);
+            MakeButton(panel, "Випадкова річ на склад", new Vector2(1180f, 36f), () => counter.AddRandomStock());
+        }
+
+        void NextCustomer()
+        {
+            inspecting = false;
+            statusLabel.text = "";
+            counter.NextCustomer();
+        }
+
+        void MakeButton(Transform parent, string label, Vector2 position, UnityEngine.Events.UnityAction action)
+        {
+            var buttonObject = new GameObject(label, typeof(RectTransform), typeof(Image), typeof(Button));
+            buttonObject.transform.SetParent(parent, false);
+            var rect = buttonObject.GetComponent<RectTransform>();
+            rect.anchorMin = new Vector2(0f, 0f);
+            rect.anchorMax = new Vector2(0f, 0f);
+            rect.pivot = new Vector2(0f, 0f);
+            rect.anchoredPosition = position;
+            rect.sizeDelta = new Vector2(340f, 64f);
+            buttonObject.GetComponent<Image>().color = new Color(0.45f, 0.32f, 0.16f, 1f);
+            buttonObject.GetComponent<Button>().onClick.AddListener(action);
+            var text = CreateText(label, buttonObject.transform, 24, TextAnchor.MiddleCenter);
+            Stretch(text.rectTransform);
+        }
+
+        string HeroTitle(string typeId)
+        {
+            HeroTypeDef type = heroes != null ? heroes.Find(typeId) : null;
+            return type != null ? type.displayName : typeId;
+        }
+
+        void AddLine(Transform parent, string value)
+        {
+            var line = CreateText(value, parent, 26, TextAnchor.MiddleLeft);
+            var layout = line.gameObject.AddComponent<LayoutElement>();
+            layout.minHeight = 36f;
+            layout.preferredHeight = 36f;
+        }
+
+        static void AddList(RectTransform root)
+        {
+            var layout = root.gameObject.AddComponent<VerticalLayoutGroup>();
+            layout.childAlignment = TextAnchor.UpperLeft;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = false;
+            layout.spacing = 4f;
+        }
+
+        static void Clear(RectTransform root)
+        {
+            for (int i = root.childCount - 1; i >= 0; i--)
+                Destroy(root.GetChild(i).gameObject);
+        }
+
+        Text CreateText(string value, Transform parent, int size, TextAnchor anchor)
+        {
+            var textObject = new GameObject("Text", typeof(RectTransform), typeof(Text));
+            textObject.transform.SetParent(parent, false);
+            var text = textObject.GetComponent<Text>();
+            text.font = font;
+            text.fontSize = size;
+            text.alignment = anchor;
+            text.color = new Color(0.95f, 0.9f, 0.8f, 1f);
+            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+            text.text = value;
+            return text;
+        }
+
+        static RectTransform CreateRect(string name, Transform parent)
+        {
+            var rectObject = new GameObject(name, typeof(RectTransform));
+            rectObject.transform.SetParent(parent, false);
+            return rectObject.GetComponent<RectTransform>();
+        }
+
+        static void Stretch(RectTransform rect)
+        {
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+        }
+
+        static void Place(RectTransform rect, float x, float y, float width, float height)
+        {
+            rect.anchorMin = new Vector2(0f, 1f);
+            rect.anchorMax = new Vector2(0f, 1f);
+            rect.pivot = new Vector2(0f, 1f);
+            rect.anchoredPosition = new Vector2(x, y);
+            rect.sizeDelta = new Vector2(width, height);
+        }
+
+        static void EnsureEventSystem()
+        {
+            if (FindAnyObjectByType<EventSystem>() != null)
+                return;
+
+            var eventSystem = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
+            eventSystem.GetComponent<InputSystemUIInputModule>().AssignDefaultActions();
+        }
+    }
+}

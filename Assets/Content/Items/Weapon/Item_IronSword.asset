@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c985953698ab9e24b8244a27e29e2c2c, type: 3}
+  m_Name: Item_IronSword
+  m_EditorClassIdentifier: Pecunia.Game::Pecunia.Data.ItemDef
+  id: iron_sword
+  displayName: "\u0417\u0430\u043B\u0456\u0437\u043D\u0438\u0439 \u043C\u0435\u0447
+    \"\u041F\u043E\u0447\u0430\u0442\u043E\u043A\""
+  category: 0
+  rarity: 0
+  basePrice: 40
+  power: 8
+  tags:
+  - weapon
+  - iron
+  sprite: {fileID: 0}
+  effect: {fileID: 0}
+  latentTrait: 

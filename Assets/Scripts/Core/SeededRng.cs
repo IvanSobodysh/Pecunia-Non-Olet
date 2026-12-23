@@ -18,5 +18,10 @@ namespace Pecunia.Core
         {
             return random.Next(count);
         }
+
+        public float NextFloat()
+        {
+            return (float)random.NextDouble();
+        }
     }
 }

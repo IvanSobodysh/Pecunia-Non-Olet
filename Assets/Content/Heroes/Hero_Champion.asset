@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b7e1c0de5a4f4c0a9b8e7d6c5b4a3921, type: 3}
+  m_Name: Hero_Champion
+  m_EditorClassIdentifier: Pecunia.Game::Pecunia.Data.HeroTypeDef
+  id: champion
+  displayName: "\u0413\u0435\u0440\u043E\u0439-\u0433\u0435\u0440\u043E\u0439"
+  budgetMin: 70
+  budgetMax: 150
+  priceKnowledge: 0.25
+  patience: 1
+  vigilance: 0.2
+  spawnWeight: 1
+  sellPriceMultiplier: 0.65
+  buyPriceMultiplier: 1.5
+  maxBuyPrice: 0
+  minRarityWanted: 0
+  prefersJunk: 0
+  plantsFakes: 0
+  inspectionNervePerSecond: 12
+  deathThreat: 10
+  namePool:
+  - Paladin228
+  - -=DED=-
+  - Alex1992
+  - NagibaTOR
