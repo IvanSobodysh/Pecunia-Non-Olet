@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Item_SteelSword
   m_EditorClassIdentifier: Pecunia.Game::Pecunia.Data.ItemDef
   id: steel_sword
-  displayName: "\u041C\u0435\u0447 \"\u0417\u0443\u0431\u043E\u0447\u0438\u0441\u0442\u043A\u0430\""
+  displayName: "\u041C\u0435\u0447 \u0417\u0443\u0431\u043E\u0447\u0438\u0441\u0442\u043A\u0430"
   category: 0
   rarity: 1
   basePrice: 65

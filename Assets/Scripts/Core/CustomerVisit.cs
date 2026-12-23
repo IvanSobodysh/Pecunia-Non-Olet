@@ -8,6 +8,15 @@ namespace Pecunia.Core
         Buy = 1
     }
 
+    public enum OfferResult
+    {
+        Invalid = 0,
+        Accepted = 1,
+        Countered = 2,
+        Left = 3,
+        NotEnoughMoney = 4
+    }
+
     public sealed class CustomerVisit
     {
         public HeroInstance hero;
@@ -19,5 +28,7 @@ namespace Pecunia.Core
         public int revealedFacts;
         public float secondRemainder;
         public bool fled;
+        public int limit;
+        public int patienceLeft;
     }
 }

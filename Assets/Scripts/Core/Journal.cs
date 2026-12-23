@@ -11,6 +11,7 @@ namespace Pecunia.Core
         public string itemUid;
         public string itemDefId;
         public int price;
+        public int day;
     }
 
     public sealed class Journal
@@ -18,6 +19,8 @@ namespace Pecunia.Core
         readonly List<JournalEntry> entries = new List<JournalEntry>();
 
         public event Action Changed;
+
+        public int Day { get; set; } = 1;
 
         public IReadOnlyList<JournalEntry> Entries => entries;
 
@@ -30,7 +33,8 @@ namespace Pecunia.Core
                 heroName = visit != null && visit.hero != null ? visit.hero.name : string.Empty,
                 itemUid = visit != null && visit.item != null ? visit.item.uid : string.Empty,
                 itemDefId = visit != null && visit.item != null ? visit.item.defId : string.Empty,
-                price = price
+                price = price,
+                day = Day
             };
             entries.Add(entry);
             Changed?.Invoke();

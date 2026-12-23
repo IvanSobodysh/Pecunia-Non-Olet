@@ -15,6 +15,12 @@ namespace Pecunia.UI
         [SerializeField] RarityTable rarityTable;
         [SerializeField] int seed = 23012;
         [SerializeField] int startingMoney = 80;
+        [SerializeField] int customersPerDay = 6;
+        [SerializeField] int rent = 60;
+        [SerializeField] bool debugTools;
+
+        DayCycle day;
+        Text nextLabel;
 
         Counter counter;
         Font font;
@@ -23,15 +29,28 @@ namespace Pecunia.UI
         Text moneyLabel;
         Text statusLabel;
         bool inspecting;
+        Slider offerSlider;
+        Text offerLabel;
+        CustomerVisit offeredTo;
 
         void Awake()
         {
-            counter = new Counter(catalog, heroes, rarityTable, new SeededRng(seed), startingMoney);
-            counter.Changed += Rebuild;
+            CreateGame();
             font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             EnsureEventSystem();
             BuildCanvas();
-            counter.NextCustomer();
+            day.CallCustomer();
+        }
+
+        void CreateGame()
+        {
+            if (counter != null)
+                counter.Changed -= Rebuild;
+
+            var rng = new SeededRng(seed);
+            counter = new Counter(catalog, heroes, rarityTable, rng, startingMoney);
+            day = new DayCycle(counter, heroes, catalog, rng, customersPerDay, rent);
+            counter.Changed += Rebuild;
         }
 
         void OnDestroy()
@@ -49,7 +68,14 @@ namespace Pecunia.UI
         void Rebuild()
         {
             if (moneyLabel != null)
-                moneyLabel.text = "Гроші: " + counter.Money;
+                moneyLabel.text = "День " + day.Day + "   ·   Гроші: " + counter.Money
+                    + "   ·   Клієнт " + day.Served + "/" + day.CustomersPerDay
+                    + "   ·   Оренда: " + day.Rent;
+
+            if (nextLabel != null)
+                nextLabel.text = day.GameOver ? "Почати заново"
+                    : day.IsEvening ? "Новий день"
+                    : day.CanCallCustomer ? "Наступний клієнт" : "Закрити крамницю";
 
             CustomerVisit visit = counter.Visit;
             if (visit == null || visit.fled)
@@ -57,6 +83,53 @@ namespace Pecunia.UI
 
             RebuildStock();
             RebuildVisit();
+            RefreshOffer();
+        }
+
+        void RefreshOffer()
+        {
+            if (offerSlider == null)
+                return;
+
+            CustomerVisit visit = counter.Visit;
+            bool active = visit != null && !visit.fled && visit.hero != null;
+            offerSlider.interactable = active;
+            if (active && visit != offeredTo)
+            {
+                offeredTo = visit;
+                offerSlider.maxValue = Mathf.Max(2, visit.price * 2);
+                offerSlider.value = visit.price;
+            }
+            ShowOffer(offerSlider.value);
+        }
+
+        void ShowOffer(float value)
+        {
+            if (offerLabel != null)
+                offerLabel.text = "Твоя ціна: " + Mathf.RoundToInt(value);
+        }
+
+        void Offer()
+        {
+            switch (counter.MakeOffer(Mathf.RoundToInt(offerSlider.value)))
+            {
+                case OfferResult.Accepted:
+                    inspecting = false;
+                    statusLabel.text = "По руках!";
+                    break;
+                case OfferResult.Countered:
+                    statusLabel.text = "Герой називає зустрічну ціну: " + counter.Visit.price;
+                    break;
+                case OfferResult.Left:
+                    statusLabel.text = "Терпець урвався. Клієнт пішов.";
+                    break;
+                case OfferResult.NotEnoughMoney:
+                    statusLabel.text = "Не вистачає грошей.";
+                    break;
+                default:
+                    statusLabel.text = "Торгуватися нема з ким.";
+                    break;
+            }
         }
 
         void RebuildStock()
@@ -87,6 +160,15 @@ namespace Pecunia.UI
                 return;
 
             Clear(visitRoot);
+            if (day.IsEvening)
+            {
+                AddLine(visitRoot, "Вечірні новини");
+                int first = Mathf.Max(0, day.News.Count - 12);
+                for (int i = first; i < day.News.Count; i++)
+                    AddLine(visitRoot, day.News[i]);
+                return;
+            }
+
             CustomerVisit visit = counter.Visit;
             if (visit == null || visit.hero == null)
             {
@@ -105,7 +187,10 @@ namespace Pecunia.UI
             string verb = visit.intent == DealIntent.Sell ? "продає" : "купує";
             AddLine(visitRoot, visit.hero.name + " (" + HeroTitle(visit.hero.typeId) + ") " + verb + " «" + itemName + "» за " + visit.price);
             if (visit.intent == DealIntent.Sell)
+            {
+                AddLine(visitRoot, "Каже, що стан: " + visit.claimedCondition);
                 AddLine(visitRoot, "Нерви: " + Mathf.RoundToInt(visit.nervousness));
+            }
 
             var facts = new List<string>();
             ItemFacts.Write(def, visit.item, visit.claimedCondition, visit.revealedFacts, facts);
@@ -194,17 +279,72 @@ namespace Pecunia.UI
             visitRoot.sizeDelta = new Vector2(900f, -360f);
             AddList(visitRoot);
 
+            offerSlider = MakeSlider(panel, new Vector2(40f, 128f));
+            offerLabel = CreateText("", panel, 28, TextAnchor.MiddleLeft);
+            PlaceBottom(offerLabel.rectTransform, 780f, 116f, 360f, 64f);
+            MakeButton(panel, "Запропонувати", new Vector2(1180f, 116f), Offer);
+
             MakeButton(panel, "Наступний клієнт", new Vector2(40f, 36f), NextCustomer);
-            MakeButton(panel, "Укласти угоду", new Vector2(420f, 36f), Accept);
+            nextLabel = panel.GetChild(panel.childCount - 1).GetComponentInChildren<Text>();
+            MakeButton(panel, "Погодитися на ціну", new Vector2(420f, 36f), Accept);
             MakeButton(panel, "Лупа", new Vector2(800f, 36f), ToggleInspect);
-            MakeButton(panel, "Випадкова річ на склад", new Vector2(1180f, 36f), () => counter.AddRandomStock());
+            if (debugTools)
+                MakeButton(panel, "Випадкова річ на склад", new Vector2(1180f, 36f), () => counter.AddRandomStock());
+        }
+
+        Slider MakeSlider(Transform parent, Vector2 position)
+        {
+            var root = CreateRect("OfferSlider", parent);
+            PlaceBottom(root, position.x, position.y, 700f, 40f);
+            var back = root.gameObject.AddComponent<Image>();
+            back.color = new Color(0.3f, 0.25f, 0.18f, 1f);
+
+            var area = CreateRect("HandleArea", root);
+            Stretch(area);
+            area.offsetMin = new Vector2(16f, 0f);
+            area.offsetMax = new Vector2(-16f, 0f);
+
+            var handle = CreateRect("Handle", area);
+            handle.sizeDelta = new Vector2(32f, 0f);
+            var knob = handle.gameObject.AddComponent<Image>();
+            knob.color = new Color(0.91f, 0.7f, 0.18f, 1f);
+
+            var slider = root.gameObject.AddComponent<Slider>();
+            slider.targetGraphic = knob;
+            slider.handleRect = handle;
+            slider.minValue = 1;
+            slider.maxValue = 2;
+            slider.wholeNumbers = true;
+            slider.onValueChanged.AddListener(ShowOffer);
+            return slider;
+        }
+
+        static void PlaceBottom(RectTransform rect, float x, float y, float width, float height)
+        {
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.zero;
+            rect.pivot = Vector2.zero;
+            rect.anchoredPosition = new Vector2(x, y);
+            rect.sizeDelta = new Vector2(width, height);
         }
 
         void NextCustomer()
         {
             inspecting = false;
             statusLabel.text = "";
-            counter.NextCustomer();
+
+            if (day.GameOver)
+            {
+                offeredTo = null;
+                CreateGame();
+                day.CallCustomer();
+            }
+            else if (day.IsEvening)
+                day.StartNextDay();
+            else if (day.CanCallCustomer)
+                day.CallCustomer();
+            else
+                day.EndDay();
         }
 
         void MakeButton(Transform parent, string label, Vector2 position, UnityEngine.Events.UnityAction action)
@@ -234,7 +374,6 @@ namespace Pecunia.UI
             var line = CreateText(value, parent, 26, TextAnchor.MiddleLeft);
             var layout = line.gameObject.AddComponent<LayoutElement>();
             layout.minHeight = 36f;
-            layout.preferredHeight = 36f;
         }
 
         static void AddList(RectTransform root)

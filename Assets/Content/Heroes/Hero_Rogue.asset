@@ -28,6 +28,7 @@ MonoBehaviour:
   plantsFakes: 1
   inspectionNervePerSecond: 34
   deathThreat: 0
+  basePower: 14
   namePool:
   - Nai6ator
   - default5819

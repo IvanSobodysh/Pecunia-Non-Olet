@@ -15,6 +15,17 @@ namespace Pecunia.Core
         public int Money { get; private set; }
         public CustomerVisit Visit { get; private set; }
         public event Action Changed;
+        public System.Collections.Generic.List<Expedition> Departed { get; } = new System.Collections.Generic.List<Expedition>();
+
+        public bool Pay(int amount)
+        {
+            if (amount < 0 || Money < amount)
+                return false;
+
+            Money -= amount;
+            Changed?.Invoke();
+            return true;
+        }
 
         public Counter(ItemCatalog catalog, HeroCatalog heroes, RarityTable rarities, SeededRng rng, int startingMoney)
         {
@@ -54,6 +65,45 @@ namespace Pecunia.Core
             Changed?.Invoke();
         }
 
+        public OfferResult MakeOffer(int offer)
+        {
+            CustomerVisit visit = Visit;
+            if (visit == null || visit.fled || visit.item == null || visit.hero == null || offer <= 0)
+                return OfferResult.Invalid;
+
+            bool heroSells = visit.intent == DealIntent.Sell;
+            if (heroSells && offer > Money)
+                return OfferResult.NotEnoughMoney;
+
+            bool fits = heroSells ? offer >= visit.limit : offer <= visit.limit;
+            if (fits)
+            {
+                int asked = visit.price;
+                visit.price = offer;
+                if (TryAccept())
+                    return OfferResult.Accepted;
+
+                visit.price = asked;
+                return OfferResult.Invalid;
+            }
+
+            bool insult = heroSells ? offer < visit.limit * 0.5f : offer > visit.limit * 1.5f;
+            visit.patienceLeft -= insult ? 2 : 1;
+            if (visit.patienceLeft <= 0)
+            {
+                visit.fled = true;
+                Journal.Record("leave", visit, 0);
+                Changed?.Invoke();
+                return OfferResult.Left;
+            }
+
+            visit.price = heroSells
+                ? Mathf.Max(visit.limit, (visit.price + offer + 1) / 2)
+                : Mathf.Min(visit.limit, (visit.price + offer) / 2);
+            Changed?.Invoke();
+            return OfferResult.Countered;
+        }
+
         public bool TryAccept()
         {
             CustomerVisit visit = Visit;
@@ -67,6 +117,7 @@ namespace Pecunia.Core
 
                 Money -= visit.price;
                 visit.item.buyPrice = visit.price;
+                visit.item.ownerHistory.Add(visit.hero.name);
                 Stock.Add(visit.item);
                 Journal.Record("buy", visit, visit.price);
                 Visit = null;
@@ -78,7 +129,9 @@ namespace Pecunia.Core
                 return false;
 
             Money += visit.price;
+            visit.item.ownerHistory.Add(visit.hero.name);
             Stock.Remove(visit.item.uid);
+            Departed.Add(new Expedition { hero = visit.hero, item = visit.item });
             Journal.Record("sell", visit, visit.price);
             Visit = null;
             Changed?.Invoke();

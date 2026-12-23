@@ -28,6 +28,7 @@ MonoBehaviour:
   plantsFakes: 0
   inspectionNervePerSecond: 7
   deathThreat: 20
+  basePower: 22
   namePool:
   - Magozavr
   - _sssDONsss_

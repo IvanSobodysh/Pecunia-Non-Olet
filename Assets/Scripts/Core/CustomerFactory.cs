@@ -122,14 +122,14 @@ namespace Pecunia.Core
                     return null;
 
                 Offer rarest = Rarest(rare);
-                return new CustomerVisit
+                return Haggle(type, new CustomerVisit
                 {
                     hero = hero,
                     intent = DealIntent.Buy,
                     item = rarest.Item,
                     price = rarest.Price,
                     claimedCondition = rarest.Item.condition
-                };
+                });
             }
 
             if (fits.Count == 0)
@@ -137,14 +137,14 @@ namespace Pecunia.Core
 
             Offer pick = fits[rng.NextIndex(fits.Count)];
 
-            return new CustomerVisit
+            return Haggle(type, new CustomerVisit
             {
                 hero = hero,
                 intent = DealIntent.Buy,
                 item = pick.Item,
                 price = pick.Price,
                 claimedCondition = pick.Item.condition
-            };
+            });
         }
 
         public int PriceOf(ItemDef def, int condition)
@@ -200,14 +200,34 @@ namespace Pecunia.Core
 
         CustomerVisit Visit(HeroTypeDef type, DealIntent intent, ItemInstance item, int price, int claimed)
         {
-            return new CustomerVisit
+            return Haggle(type, new CustomerVisit
             {
                 hero = MakeHero(type),
                 intent = intent,
                 item = item,
                 price = price,
                 claimedCondition = claimed
-            };
+            });
+        }
+
+        // Прихована межа героя: чим краще знає ціни, тим менше поступається.
+        static CustomerVisit Haggle(HeroTypeDef type, CustomerVisit visit)
+        {
+            float margin = Mathf.Lerp(0.35f, 0.08f, type.priceKnowledge);
+            visit.patienceLeft = Mathf.Max(1, Mathf.RoundToInt(type.patience * 3f));
+
+            if (visit.intent == DealIntent.Sell)
+            {
+                visit.limit = Mathf.Max(1, Mathf.RoundToInt(visit.price * (1f - margin)));
+                return visit;
+            }
+
+            int limit = Mathf.RoundToInt(visit.price * (1f + margin));
+            limit = Mathf.Min(limit, visit.hero.money);
+            if (type.maxBuyPrice > 0)
+                limit = Mathf.Min(limit, type.maxBuyPrice);
+            visit.limit = Mathf.Max(visit.price, limit);
+            return visit;
         }
 
         HeroInstance MakeHero(HeroTypeDef type)

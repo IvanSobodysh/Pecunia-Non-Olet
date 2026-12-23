@@ -22,11 +22,11 @@ namespace Pecunia.Core
         {
             switch (index)
             {
-                case 0:
-                    return "категорія: " + CategoryName(def != null ? def.category : ItemCategory.Junk);
                 case 1:
-                    return "рідкість: " + (def != null ? RarityName(def.rarity) : "невідома");
+                    return "категорія: " + CategoryName(def != null ? def.category : ItemCategory.Junk);
                 case 2:
+                    return "рідкість: " + (def != null ? RarityName(def.rarity) : "невідома");
+                case 0:
                     if (claimedCondition != item.condition)
                         return "стан: " + item.condition + " (казали " + claimedCondition + ")";
                     return "стан: " + item.condition;

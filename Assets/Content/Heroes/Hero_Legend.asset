@@ -28,5 +28,6 @@ MonoBehaviour:
   plantsFakes: 0
   inspectionNervePerSecond: 9
   deathThreat: 100
+  basePower: 45
   namePool:
   - mi$ter_killer

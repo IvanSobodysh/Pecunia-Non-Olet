@@ -28,6 +28,7 @@ MonoBehaviour:
   plantsFakes: 0
   inspectionNervePerSecond: 10
   deathThreat: 0
+  basePower: 8
   namePool:
   - SEREGA_
   - =VECTOR=

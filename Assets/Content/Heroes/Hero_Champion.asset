@@ -28,6 +28,7 @@ MonoBehaviour:
   plantsFakes: 0
   inspectionNervePerSecond: 12
   deathThreat: 10
+  basePower: 25
   namePool:
   - Paladin228
   - -=DED=-

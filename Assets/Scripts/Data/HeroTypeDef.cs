@@ -23,6 +23,8 @@ namespace Pecunia.Data
         [Tooltip("Скільки нервів додається за кожну секунду огляду. У пройдохи найбільше.")]
         public float inspectionNervePerSecond = 10f;
         public int deathThreat;
+        [Tooltip("Власна сила героя в поході, без урахування речей.")]
+        public float basePower = 10f;
         public string[] namePool = System.Array.Empty<string>();
     }
 }

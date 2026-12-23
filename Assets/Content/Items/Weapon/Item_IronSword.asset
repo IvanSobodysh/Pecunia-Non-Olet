@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Pecunia.Game::Pecunia.Data.ItemDef
   id: iron_sword
   displayName: "\u0417\u0430\u043B\u0456\u0437\u043D\u0438\u0439 \u043C\u0435\u0447
-    \"\u041F\u043E\u0447\u0430\u0442\u043E\u043A\""
+    \u041F\u043E\u0447\u0430\u0442\u043E\u043A"
   category: 0
   rarity: 0
   basePrice: 40
