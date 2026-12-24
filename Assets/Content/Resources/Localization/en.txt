@@ -93,3 +93,17 @@ rarity.2=(blue or better)
 rarity.3=(purple or better)
 rarity.4=(gold or better)
 rarity.5=(orange)
+
+title.deal=Deal
+total.buy=Buying the lot for {0}
+total.sell=Selling the lot for {0}
+total.empty=Put items into the deal slots.
+tip.condition=Condition: {0}
+tip.price=Asking: {0}
+tip.paid=Paid {0}
+category.0=Weapon
+category.1=Armor
+category.2=Trinket
+category.3=Material
+category.4=Consumable
+category.5=Junk

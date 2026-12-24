@@ -236,6 +236,44 @@ namespace Pecunia.Core
             visit.limit = Mathf.Max(1, Mathf.RoundToInt(visit.limit * multiplier));
         }
 
+        // Тематичний мішок героя; головна річ візиту лежить першою.
+        public void FillBag(CustomerVisit visit)
+        {
+            if (visit == null || visit.hero == null)
+                return;
+
+            visit.bag.Clear();
+            if (visit.intent == DealIntent.Sell && visit.item != null)
+                visit.bag.Add(visit.item);
+
+            var theme = new List<ItemDef>();
+            foreach (ItemDef def in items.items)
+            {
+                if (def != null && Carries(visit.hero.typeId, def.category))
+                    theme.Add(def);
+            }
+
+            int count = rng.NextInt(5, 13);
+            for (int i = 0; i < count && theme.Count > 0; i++)
+            {
+                ItemDef def = PickWeighted(theme);
+                if (def != null)
+                    visit.bag.Add(ItemFactory.Create(def, Condition(rng.NextInt(30, 101)), 0));
+            }
+        }
+
+        static bool Carries(string hero, ItemCategory category)
+        {
+            bool loot = category == ItemCategory.Material || category == ItemCategory.Consumable;
+            switch (hero)
+            {
+                case "village": return category == ItemCategory.Junk || loot;
+                case "mage": return category == ItemCategory.Trinket || loot;
+                case "rogue": return category == ItemCategory.Trinket || category == ItemCategory.Junk || category == ItemCategory.Material;
+                default: return category != ItemCategory.Junk;
+            }
+        }
+
         public int PriceOf(ItemDef def, int condition)
         {
             float multiplier = def != null && rarities != null ? rarities.Multiplier(def.rarity) : 1f;

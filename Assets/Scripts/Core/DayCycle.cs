@@ -183,7 +183,7 @@ namespace Pecunia.Core
             ItemDef def = items != null ? items.Find(trip.item.defId) : null;
             string item = !string.IsNullOrEmpty(trip.item.fancyName) ? Loc.T(trip.item.fancyName)
                 : def != null ? Loc.Or("item." + def.id, def.displayName) : Loc.T("something");
-            bool survived = rng.NextFloat() < SurvivalChance(type, trip.item.truePower);
+            bool survived = rng.NextFloat() < SurvivalChance(type, Mathf.Max(trip.power, trip.item.truePower));
             bool junk = trip.item.condition < 40 || Appraisal.IsFake(trip.item);
 
             trip.hero.alive = survived;

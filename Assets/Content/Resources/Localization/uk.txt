@@ -93,3 +93,17 @@ rarity.2=(синя або краща)
 rarity.3=(фіолетова або краща)
 rarity.4=(золота або краща)
 rarity.5=(помаранчева)
+
+title.deal=Угода
+total.buy=Купуєш набір за {0}
+total.sell=Продаєш набір за {0}
+total.empty=Поклади речі в комірки угоди.
+tip.condition=Стан: {0}
+tip.price=Просить: {0}
+tip.paid=Куплено за {0}
+category.0=Зброя
+category.1=Обладунок
+category.2=Амулет
+category.3=Матеріал
+category.4=Витратне
+category.5=Мотлох

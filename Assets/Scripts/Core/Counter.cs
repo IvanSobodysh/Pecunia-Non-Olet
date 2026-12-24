@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Pecunia.Core
 {
-    public sealed class Counter
+    public sealed partial class Counter
     {
         readonly CustomerFactory factory;
         readonly SeededRng rng;
@@ -62,6 +62,7 @@ namespace Pecunia.Core
             if (visit == null)
                 visit = factory.CreateSaleFromCatalog(type);
 
+            factory.FillBag(visit);
             Visit = visit;
             Changed?.Invoke();
         }
@@ -76,6 +77,7 @@ namespace Pecunia.Core
 
             visit.hero = trip.hero;
             visit.greeting = Loc.T("greeting.return");
+            factory.FillBag(visit);
             Present(visit);
         }
 
@@ -201,7 +203,8 @@ namespace Pecunia.Core
         public OfferResult Expose()
         {
             CustomerVisit visit = Visit;
-            if (visit == null || visit.fled || visit.exposed || visit.intent != DealIntent.Sell)
+            if (visit == null || visit.fled || visit.exposed || visit.intent != DealIntent.Sell
+                || (visit.bag.Count > 0 && !visit.bag.Contains(visit.item)))
                 return OfferResult.Invalid;
 
             HeroTypeDef type = factory.FindHero(visit.hero.typeId);

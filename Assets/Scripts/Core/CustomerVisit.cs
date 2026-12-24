@@ -33,6 +33,9 @@ namespace Pecunia.Core
         public ItemCategory wantCategory;
         public ItemRarity wantRarity;
         public bool exposed;
+        public bool served;
+        public int counterTotal;
+        public System.Collections.Generic.List<ItemInstance> bag = new System.Collections.Generic.List<ItemInstance>();
         public string greeting;
         public System.Collections.Generic.HashSet<string> checkedItems = new System.Collections.Generic.HashSet<string>();
         public HeroInstance hero;

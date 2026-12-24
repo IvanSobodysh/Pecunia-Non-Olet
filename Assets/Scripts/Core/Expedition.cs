@@ -6,5 +6,6 @@ namespace Pecunia.Core
     {
         public HeroInstance hero;
         public ItemInstance item;
+        public int power;
     }
 }

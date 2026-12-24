@@ -9,7 +9,7 @@ using UnityEngine.UI;
 
 namespace Pecunia.UI
 {
-    public sealed class CounterView : MonoBehaviour
+    public sealed partial class CounterView : MonoBehaviour
     {
         [SerializeField] ItemCatalog catalog;
         [SerializeField] HeroCatalog heroes;
@@ -31,21 +31,12 @@ namespace Pecunia.UI
 
         Counter counter;
         ScrollRect chatScroll;
-        RectTransform stockRoot;
-        RectTransform visitRoot;
         TextMeshProUGUI moneyLabel;
         TextMeshProUGUI eventLabel;
         TextMeshProUGUI statusLabel;
         bool inspecting;
         Slider offerSlider;
         TextMeshProUGUI offerLabel;
-        CustomerVisit offeredTo;
-        string offeredUid;
-        string slotUid;
-        CustomerVisit slotVisit;
-        RectTransform slot;
-        TextMeshProUGUI slotLabel;
-        TextMeshProUGUI offerButtonLabel;
 
         Sprite[] bodies = new Sprite[0];
         Sprite[] heads = new Sprite[0];
@@ -107,23 +98,10 @@ namespace Pecunia.UI
             if (visit == null || visit.fled)
                 inspecting = false;
 
-            if (visit != slotVisit || (slotUid != null && counter.Stock.Find(slotUid) == null))
-            {
-                slotVisit = visit;
-                slotUid = null;
-            }
+            if (stockRoot == null)
+                return;
 
-            bool request = !day.IsEvening && visit != null && !visit.fled && visit.intent == DealIntent.Request;
-            if (slot != null)
-            {
-                slot.gameObject.SetActive(request);
-                ItemInstance placed = slotUid != null ? counter.Stock.Find(slotUid) : null;
-                slotLabel.text = placed != null ? Describe(placed) : Loc.T("slot.empty");
-                offerButtonLabel.text = request ? Loc.T("btn.sell") : Loc.T("btn.offer");
-            }
-
-            RebuildStock();
-            RebuildVisit();
+            RebuildTrade();
             RefreshOffer();
         }
 
@@ -132,79 +110,10 @@ namespace Pecunia.UI
             return Loc.T("phase." + phase.ToString().ToLowerInvariant());
         }
 
-        void RefreshOffer()
-        {
-            if (offerSlider == null)
-                return;
-
-            CustomerVisit visit = counter.Visit;
-            bool request = visit != null && visit.intent == DealIntent.Request;
-            bool active = visit != null && !visit.fled && visit.hero != null && (!request || slotUid != null);
-            offerSlider.interactable = active;
-            string uid = request ? slotUid : null;
-            if (active && (visit != offeredTo || uid != offeredUid))
-            {
-                offeredTo = visit;
-                offeredUid = uid;
-                int price = request ? counter.SuggestedPrice(counter.Stock.Find(slotUid)) : visit.price;
-                offerSlider.maxValue = Mathf.Max(2, price * 3);
-                offerSlider.value = price;
-            }
-            ShowOffer(offerSlider.value);
-        }
-
         void ShowOffer(float value)
         {
             if (offerLabel != null)
                 offerLabel.text = Loc.T("offer.label", Mathf.RoundToInt(value));
-        }
-
-        void Offer()
-        {
-            if (counter.Visit != null && counter.Visit.intent == DealIntent.Request)
-            {
-                Sell();
-                return;
-            }
-
-            switch (counter.MakeOffer(Mathf.RoundToInt(offerSlider.value)))
-            {
-                case OfferResult.Accepted:
-                    inspecting = false;
-                    statusLabel.text = Loc.T("deal.shake");
-                    break;
-                case OfferResult.Countered:
-                    statusLabel.text = Loc.T("deal.counter", counter.Visit.price);
-                    break;
-                case OfferResult.Left:
-                    statusLabel.text = Loc.T("deal.impatient");
-                    break;
-                case OfferResult.NotEnoughMoney:
-                    statusLabel.text = Loc.T("deal.nomoney");
-                    break;
-                default:
-                    statusLabel.text = Loc.T("deal.nobody");
-                    break;
-            }
-        }
-
-        void Sell()
-        {
-            if (slotUid == null)
-            {
-                statusLabel.text = Loc.T("sale.putfirst");
-                return;
-            }
-
-            switch (counter.SellRequested(slotUid, Mathf.RoundToInt(offerSlider.value)))
-            {
-                case SaleResult.Sold: statusLabel.text = Loc.T("sale.sold"); break;
-                case SaleResult.Countered: statusLabel.text = Loc.T("sale.counter", counter.Visit.price); break;
-                case SaleResult.Left: statusLabel.text = Loc.T("sale.left"); break;
-                case SaleResult.Caught: statusLabel.text = Loc.T("sale.caught"); break;
-                case SaleResult.NotSuitable: statusLabel.text = Loc.T("sale.wrong"); break;
-                default: statusLabel.text = Loc.T("sale.nobody"); break;
-            }
         }
 
         void Expose()
@@ -241,94 +150,6 @@ namespace Pecunia.UI
             return Loc.T("item.describe", ItemName(item), PowerText(item, item.studied), item.condition);
         }
 
-        void RebuildStock()
-        {
-            if (stockRoot == null)
-                return;
-
-            Clear(stockRoot);
-            IReadOnlyList<ItemInstance> items = counter.Stock.Items;
-            if (items.Count == 0)
-            {
-                AddLine(stockRoot, Loc.T("stock.empty"));
-                return;
-            }
-
-            // Поки без прокрутки: показуємо 21 найновішу річ.
-            for (int i = items.Count - 1; i >= Mathf.Max(0, items.Count - 21); i--)
-            {
-                ItemInstance item = items[i];
-                var card = CreateRect("Card", stockRoot);
-                card.gameObject.AddComponent<Image>().color = new Color(0.3f, 0.25f, 0.18f, 1f);
-                var text = CreateText(Describe(item), card, 20, TextAnchor.MiddleCenter);
-                Stretch(text.rectTransform);
-                ItemDef def = catalog.Find(item.defId);
-                if (def != null && def.sprite != null)
-                {
-                    var icon = CreateRect("Icon", card);
-                    icon.anchorMin = Vector2.zero;
-                    icon.anchorMax = new Vector2(0f, 1f);
-                    icon.offsetMin = new Vector2(6f, 6f);
-                    icon.offsetMax = new Vector2(78f, -6f);
-                    var image = icon.gameObject.AddComponent<Image>();
-                    image.sprite = def.sprite;
-                    image.preserveAspect = true;
-                    text.rectTransform.offsetMin = new Vector2(82f, 0f);
-                }
-                var drag = card.gameObject.AddComponent<DragItem>();
-                drag.slot = slot;
-                string uid = item.uid;
-                drag.picked = () => { slotUid = uid; Rebuild(); };
-            }
-        }
-
-        void RebuildVisit()
-        {
-            if (visitRoot == null)
-                return;
-
-            Clear(visitRoot);
-            if (day.IsEvening)
-            {
-                AddLine(visitRoot, Loc.T("visit.news"));
-                int first = Mathf.Max(0, day.News.Count - 12);
-                for (int i = first; i < day.News.Count; i++)
-                    AddLine(visitRoot, day.News[i]);
-                return;
-            }
-
-            CustomerVisit visit = counter.Visit;
-            if (visit == null || visit.hero == null)
-            {
-                AddLine(visitRoot, Loc.T("visit.nobody"));
-                return;
-            }
-
-            if (visit.fled)
-            {
-                AddLine(visitRoot, Loc.T("visit.leaving", visit.hero.name));
-                return;
-            }
-
-            AddAvatar(visit.hero);
-            string who = visit.hero.name + " (" + HeroTitle(visit.hero.typeId) + ")";
-            if (visit.intent == DealIntent.Request)
-            {
-                AddLine(visitRoot, Loc.T("visit.want", who, Want(visit)));
-                return;
-            }
-
-            int step = Mathf.Min(visit.revealedFacts, Appraisal.Steps);
-            if (!string.IsNullOrEmpty(visit.greeting))
-                AddLine(visitRoot, "«" + visit.greeting + "»");
-            AddLine(visitRoot, Loc.T("visit.sells", who, ItemName(visit.item), visit.price));
-            AddLine(visitRoot, Loc.T("visit.looks", visit.item.apparentPower, visit.claimedCondition));
-            AddLine(visitRoot, Loc.T("visit.nerves", Mathf.RoundToInt(visit.nervousness)));
-            AddLine(visitRoot, step == 0 ? Loc.T("visit.nothing") : Loc.T("visit.under", PowerText(visit.item, step)));
-            if (Appraisal.HasEvidence(visit.item, step))
-                AddLine(visitRoot, Loc.T("visit.suspicious"));
-        }
-
         static string Want(CustomerVisit visit)
         {
             string want = Loc.T("want." + (int)visit.wantCategory);
@@ -336,57 +157,10 @@ namespace Pecunia.UI
             return index > 0 ? want + " " + Loc.T("rarity." + index) : want;
         }
 
-        // Аватар складається з тіла та голови; номер береться з героя, тому він не змінюється.
-        void AddAvatar(HeroInstance hero)
-        {
-            if (bodies.Length == 0 && heads.Length == 0)
-                return;
-
-            var box = CreateRect("Avatar", visitRoot);
-            var size = box.gameObject.AddComponent<LayoutElement>();
-            size.minHeight = 220f;
-            AddLayer(box, bodies, hero.look);
-            AddLayer(box, heads, hero.look / 997);
-        }
-
-        static void AddLayer(RectTransform box, Sprite[] set, int number)
-        {
-            if (set.Length == 0)
-                return;
-
-            var layer = CreateRect("Layer", box);
-            Stretch(layer);
-            var image = layer.gameObject.AddComponent<Image>();
-            image.sprite = set[number % set.Length];
-            image.preserveAspect = true;
-        }
-
-        void Accept()
-        {
-            CustomerVisit visit = counter.Visit;
-            if (visit == null || visit.fled || visit.intent != DealIntent.Sell)
-                return;
-
-            if (visit.intent == DealIntent.Sell && counter.Money < visit.price)
-            {
-                statusLabel.text = Loc.T("deal.nomoney");
-                return;
-            }
-
-            if (!counter.TryAccept())
-            {
-                statusLabel.text = Loc.T("deal.failed");
-                return;
-            }
-
-            inspecting = false;
-            statusLabel.text = Loc.T("deal.done");
-        }
-
         void ToggleInspect()
         {
             CustomerVisit visit = counter.Visit;
-            if (visit == null || visit.fled || visit.intent != DealIntent.Sell)
+            if (visit == null || visit.fled || visit.intent != DealIntent.Sell || !visit.bag.Contains(visit.item))
             {
                 inspecting = false;
                 statusLabel.text = Loc.T("loupe.only");
@@ -420,46 +194,10 @@ namespace Pecunia.UI
             statusLabel = CreateText("", panel, 24, TextAnchor.UpperLeft);
             Place(statusLabel.rectTransform, 40f, -78f, 1200f, 36f);
 
-            CreateText(Loc.T("title.stock"), panel, 30, TextAnchor.UpperLeft);
-            var stockTitle = panel.GetChild(panel.childCount - 1).GetComponent<TextMeshProUGUI>();
-            Place(stockTitle.rectTransform, 40f, -130f, 800f, 40f);
-
-            stockRoot = CreateRect("Stock", panel);
-            stockRoot.anchorMin = new Vector2(0f, 0f);
-            stockRoot.anchorMax = new Vector2(0f, 1f);
-            stockRoot.pivot = new Vector2(0f, 1f);
-            stockRoot.anchoredPosition = new Vector2(40f, -180f);
-            stockRoot.sizeDelta = new Vector2(860f, -360f);
-            var grid = stockRoot.gameObject.AddComponent<GridLayoutGroup>();
-            grid.cellSize = new Vector2(280f, 84f);
-            grid.spacing = new Vector2(8f, 8f);
-
-            var visitTitle = CreateText(Loc.T("title.customer"), panel, 30, TextAnchor.UpperLeft);
-            Place(visitTitle.rectTransform, 960f, -130f, 800f, 40f);
-
-            visitRoot = CreateRect("Visit", panel);
-            visitRoot.anchorMin = new Vector2(0f, 0f);
-            visitRoot.anchorMax = new Vector2(0f, 1f);
-            visitRoot.pivot = new Vector2(0f, 1f);
-            visitRoot.anchoredPosition = new Vector2(960f, -180f);
-            visitRoot.sizeDelta = new Vector2(900f, -360f);
-            AddList(visitRoot);
-
-            slot = CreateRect("SellSlot", panel);
-            PlaceBottom(slot, 960f, 200f, 500f, 110f);
-            slot.gameObject.AddComponent<Image>().color = new Color(0.25f, 0.3f, 0.2f, 1f);
-            slotLabel = CreateText("", slot, 22, TextAnchor.MiddleCenter);
-            Stretch(slotLabel.rectTransform);
-
-            offerSlider = MakeSlider(panel, new Vector2(40f, 128f));
-            offerLabel = CreateText("", panel, 28, TextAnchor.MiddleLeft);
-            PlaceBottom(offerLabel.rectTransform, 780f, 116f, 360f, 64f);
-            MakeButton(panel, Loc.T("btn.offer"), new Vector2(1180f, 116f), Offer);
-            offerButtonLabel = panel.GetChild(panel.childCount - 1).GetComponentInChildren<TextMeshProUGUI>();
+            BuildTrade(panel);
 
             MakeButton(panel, Loc.T("btn.next"), new Vector2(40f, 36f), NextCustomer);
             nextLabel = panel.GetChild(panel.childCount - 1).GetComponentInChildren<TextMeshProUGUI>();
-            MakeButton(panel, Loc.T("btn.buy"), new Vector2(420f, 36f), Accept);
             MakeButton(panel, Loc.T("btn.loupe"), new Vector2(800f, 36f), ToggleInspect);
             MakeButton(panel, Loc.T("btn.expose"), new Vector2(1180f, 36f), Expose);
             BuildTavern(canvasObject.transform);
@@ -624,7 +362,7 @@ namespace Pecunia.UI
 
             if (day.GameOver)
             {
-                offeredTo = null;
+                priceKey = null;
                 CreateGame();
                 day.CallCustomer();
             }
