@@ -38,7 +38,7 @@ namespace Pecunia.Core
             Stock.Changed += HandleStock;
         }
 
-        public void NextCustomer()
+        public void NextCustomer(float buyShare = 0.5f)
         {
             HeroTypeDef type = factory.RollHero();
             if (type == null)
@@ -49,14 +49,27 @@ namespace Pecunia.Core
             }
 
             CustomerVisit visit = null;
-            bool wantsToBuy = Stock.Items.Count > 0 && rng.NextInt(0, 2) == 0;
+            bool wantsToBuy = Stock.Items.Count > 0 && rng.NextFloat() < buyShare;
             if (wantsToBuy)
-                visit = factory.CreatePurchase(type, Stock);
+                visit = factory.CreateRequest(type, Stock);
             if (visit == null)
                 visit = factory.CreateSaleFromCatalog(type);
 
             Visit = visit;
             Changed?.Invoke();
+        }
+
+        // Герой, що вижив у поході, приносить лут.
+        public void Welcome(Expedition trip)
+        {
+            HeroTypeDef type = factory.FindHero(trip.hero.typeId);
+            CustomerVisit visit = factory.CreateSaleFromCatalog(type);
+            if (visit == null)
+                return;
+
+            visit.hero = trip.hero;
+            visit.greeting = "Я з походу! Твоя покупка не підвела, дивись, що приніс.";
+            Present(visit);
         }
 
         public void Present(CustomerVisit visit)
@@ -104,6 +117,116 @@ namespace Pecunia.Core
             return OfferResult.Countered;
         }
 
+        public int SuggestedPrice(ItemInstance item)
+        {
+            CustomerVisit visit = Visit;
+            ItemDef def = item != null && catalog != null ? catalog.Find(item.defId) : null;
+            if (visit == null || visit.hero == null || def == null)
+                return 1;
+
+            HeroTypeDef type = factory.FindHero(visit.hero.typeId);
+            int value = Appraisal.Value(factory.PriceOf(def, item.condition), def, item.condition, item.apparentPower);
+            return Mathf.Max(1, Mathf.RoundToInt(value * (type != null ? type.buyPriceMultiplier : 1f)));
+        }
+
+        public SaleResult SellRequested(string uid, int ask)
+        {
+            CustomerVisit visit = Visit;
+            ItemInstance item = Stock.Find(uid);
+            if (visit == null || visit.fled || visit.intent != DealIntent.Request || item == null || ask <= 0)
+                return SaleResult.Invalid;
+
+            ItemDef def = catalog.Find(item.defId);
+            HeroTypeDef type = factory.FindHero(visit.hero.typeId);
+            if (def == null || type == null)
+                return SaleResult.Invalid;
+            if (def.category != visit.wantCategory || def.rarity < visit.wantRarity)
+                return SaleResult.NotSuitable;
+
+            visit.item = item;
+            int suggested = SuggestedPrice(item);
+            if (Appraisal.IsFake(item) && visit.checkedItems.Add(uid))
+            {
+                float chance = type.vigilance * (0.3f + 0.5f * ask / suggested);
+                if (rng.NextFloat() < chance)
+                    return Leave("caught", SaleResult.Caught);
+            }
+
+            int limit = Mathf.RoundToInt(suggested * (1f + Mathf.Lerp(0.35f, 0.08f, type.priceKnowledge)));
+            limit = Mathf.Min(limit, visit.hero.money);
+            if (type.maxBuyPrice > 0)
+                limit = Mathf.Min(limit, type.maxBuyPrice);
+
+            if (ask > limit)
+            {
+                visit.patienceLeft -= ask > limit * 1.5f ? 2 : 1;
+                if (visit.patienceLeft <= 0 || limit <= 0)
+                    return Leave("leave", SaleResult.Left);
+
+                visit.price = limit;
+                Changed?.Invoke();
+                return SaleResult.Countered;
+            }
+
+            visit.price = ask;
+            Money += ask;
+            item.ownerHistory.Add(visit.hero.name);
+            Journal.Record("sell", visit, ask);
+            if (Appraisal.IsGear(def))
+                Departed.Add(new Expedition { hero = visit.hero, item = item });
+            Visit = null;
+            Stock.Remove(uid);
+            return SaleResult.Sold;
+        }
+
+        SaleResult Leave(string kind, SaleResult result)
+        {
+            Visit.fled = true;
+            Journal.Record(kind, Visit, 0);
+            Changed?.Invoke();
+            return result;
+        }
+
+        // Тикнути носом у підробку. Без доказів це образа.
+        public OfferResult Expose()
+        {
+            CustomerVisit visit = Visit;
+            if (visit == null || visit.fled || visit.exposed || visit.intent != DealIntent.Sell)
+                return OfferResult.Invalid;
+
+            HeroTypeDef type = factory.FindHero(visit.hero.typeId);
+            ItemDef def = catalog.Find(visit.item.defId);
+            int step = Mathf.Min(visit.revealedFacts, Appraisal.Steps);
+            if (def == null || !Appraisal.HasEvidence(visit.item, step))
+            {
+                visit.patienceLeft -= 2;
+                if (visit.patienceLeft <= 0)
+                {
+                    Leave("leave", SaleResult.Left);
+                    return OfferResult.Left;
+                }
+
+                visit.price = Mathf.RoundToInt(visit.price * 1.1f);
+                visit.limit = Mathf.RoundToInt(visit.limit * 1.1f);
+                Changed?.Invoke();
+                return OfferResult.Countered;
+            }
+
+            if (type != null && type.plantsFakes && rng.NextFloat() < 0.5f)
+            {
+                Leave("flee", SaleResult.Left);
+                return OfferResult.Left;
+            }
+
+            visit.exposed = true;
+            Appraisal.Range(visit.item, step, out _, out int high);
+            int value = Appraisal.Value(factory.PriceOf(def, visit.item.condition), def, visit.item.condition, high);
+            visit.price = Mathf.Min(visit.price, value);
+            visit.limit = Mathf.Max(1, Mathf.RoundToInt(visit.price * 0.8f));
+            Changed?.Invoke();
+            return OfferResult.Accepted;
+        }
+
         public bool TryAccept()
         {
             CustomerVisit visit = Visit;
@@ -117,6 +240,7 @@ namespace Pecunia.Core
 
                 Money -= visit.price;
                 visit.item.buyPrice = visit.price;
+                visit.item.studied = Mathf.Min(visit.revealedFacts, Appraisal.Steps);
                 visit.item.ownerHistory.Add(visit.hero.name);
                 Stock.Add(visit.item);
                 Journal.Record("buy", visit, visit.price);
@@ -172,7 +296,7 @@ namespace Pecunia.Core
             if (catalog == null || catalog.items == null || catalog.items.Length == 0)
                 return;
 
-            ItemDef def = catalog.items[rng.NextIndex(catalog.items.Length)];
+            ItemDef def = factory.PickWeighted(catalog.items);
             if (def == null)
                 return;
 

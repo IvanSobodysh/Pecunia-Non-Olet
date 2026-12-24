@@ -79,7 +79,9 @@ namespace Pecunia.Core
                 return null;
 
             int condition = type.plantsFakes ? rng.NextInt(20, 46) : rng.NextInt(40, 101);
-            return CreateSale(type, def, condition);
+            CustomerVisit visit = CreateSale(type, def, condition);
+            Disguise(type, def, visit);
+            return visit;
         }
 
         public CustomerVisit CreatePurchase(HeroTypeDef type, Inventory stock)
@@ -147,6 +149,78 @@ namespace Pecunia.Core
             });
         }
 
+        static readonly string[] FancyWeapons = { "Демоноруб Вічного Полум'я", "Душогуб Імператора", "Клинок Тисячі Сліз" };
+        static readonly string[] FancyArmor = { "Панцир Безсмертного", "Обладунок Драконячого Лорда", "Шкура Самої Темряви" };
+        static readonly string[] FancyTrinkets = { "Око Архімага", "Амулет Невразливості", "Перстень Долі" };
+
+        // Іноді видима сила бреше: пафосна підробка або невзрачний скарб.
+        void Disguise(HeroTypeDef type, ItemDef def, CustomerVisit visit)
+        {
+            if (visit == null || !Appraisal.IsGear(def))
+                return;
+
+            ItemInstance item = visit.item;
+            item.appraisalBias = rng.NextInt(20, 81) / 100f;
+            if (type.plantsFakes || rng.NextFloat() < 0.25f)
+            {
+                item.apparentPower = rng.NextInt(40, 91);
+                item.truePower = rng.NextInt(0, 7);
+                string[] names = def.category == ItemCategory.Weapon ? FancyWeapons
+                    : def.category == ItemCategory.Armor ? FancyArmor : FancyTrinkets;
+                item.fancyName = names[rng.NextIndex(names.Length)];
+            }
+            else if (rng.NextFloat() < 0.12f)
+                item.truePower += rng.NextInt(20, 41);
+            else
+                return;
+
+            int value = Appraisal.Value(PriceOf(def, item.condition), def, item.condition, item.apparentPower);
+            visit.price = Quote(value, type.sellPriceMultiplier, type.priceKnowledge);
+            Haggle(type, visit);
+        }
+
+        public CustomerVisit CreateRequest(HeroTypeDef type, Inventory stock)
+        {
+            if (type == null)
+                return null;
+
+            ItemCategory want = (ItemCategory)ItemCategory.Weapon;
+            ItemDef inStock = null;
+            // Здебільшого просять те, що є на складі й по кишені цьому типу героя.
+            int budget = type.maxBuyPrice > 0 ? type.maxBuyPrice : type.budgetMax;
+            var affordable = new List<ItemDef>();
+            if (stock != null)
+            {
+                for (int i = 0; i < stock.Items.Count; i++)
+                {
+                    ItemDef def = items.Find(stock.Items[i].defId);
+                    if (def != null && PriceOf(def, stock.Items[i].condition) <= budget)
+                        affordable.Add(def);
+                }
+            }
+
+            if (affordable.Count > 0 && rng.NextFloat() < 0.85f)
+                inStock = affordable[rng.NextIndex(affordable.Count)];
+
+            if (inStock != null)
+                want = inStock.category;
+            else
+            {
+                ItemCategory[] gear = { ItemCategory.Weapon, ItemCategory.Armor, ItemCategory.Trinket };
+                want = gear[rng.NextIndex(gear.Length)];
+            }
+
+            HeroInstance hero = MakeHero(type);
+            return new CustomerVisit
+            {
+                hero = hero,
+                intent = DealIntent.Request,
+                wantCategory = want,
+                wantRarity = inStock != null && inStock.rarity < type.minRarityWanted ? inStock.rarity : type.minRarityWanted,
+                patienceLeft = Mathf.Max(1, Mathf.RoundToInt(type.patience * 3f))
+            };
+        }
+
         public int PriceOf(ItemDef def, int condition)
         {
             float multiplier = def != null && rarities != null ? rarities.Multiplier(def.rarity) : 1f;
@@ -167,8 +241,6 @@ namespace Pecunia.Core
                     continue;
                 if (type.prefersJunk && IsJunk(def))
                     preferred.Add(def);
-                else if (type.minRarityWanted > ItemRarity.White && def.rarity >= type.minRarityWanted)
-                    preferred.Add(def);
             }
 
             if (preferred.Count == 0)
@@ -183,7 +255,31 @@ namespace Pecunia.Core
             if (preferred.Count == 0)
                 return null;
 
-            return preferred[rng.NextIndex(preferred.Count)];
+            return PickWeighted(preferred);
+        }
+
+        static readonly int[] RarityWeights = { 40, 28, 17, 9, 4, 2 };
+
+        // Рідкісне трапляється рідко.
+        public ItemDef PickWeighted(IReadOnlyList<ItemDef> defs)
+        {
+            int total = 0;
+            for (int i = 0; i < defs.Count; i++)
+                total += defs[i] != null ? RarityWeights[(int)defs[i].rarity] : 0;
+            if (total <= 0)
+                return null;
+
+            int roll = rng.NextInt(0, total);
+            for (int i = 0; i < defs.Count; i++)
+            {
+                if (defs[i] == null)
+                    continue;
+                roll -= RarityWeights[(int)defs[i].rarity];
+                if (roll < 0)
+                    return defs[i];
+            }
+
+            return null;
         }
 
         int Quote(int truePrice, float bias, float knowledge)

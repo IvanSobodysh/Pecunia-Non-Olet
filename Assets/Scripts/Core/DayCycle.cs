@@ -4,8 +4,17 @@ using UnityEngine;
 
 namespace Pecunia.Core
 {
+    public enum DayPhase
+    {
+        Morning = 0,
+        Day = 1,
+        Evening = 2
+    }
+
     public sealed class DayCycle
     {
+        readonly Queue<Expedition> returning = new Queue<Expedition>();
+        bool heroesBack;
         readonly Counter counter;
         readonly HeroCatalog heroes;
         readonly ItemCatalog items;
@@ -20,7 +29,17 @@ namespace Pecunia.Core
         public bool IsEvening { get; private set; }
         public bool GameOver { get; private set; }
         public IReadOnlyList<string> News => news;
-        public bool CanCallCustomer => !IsEvening && Served < CustomersPerDay;
+        public bool CanCallCustomer => !IsEvening && (Served < CustomersPerDay || returning.Count > 0);
+
+        // IsEvening означає «крамницю зачинено», а це час доби поточного клієнта.
+        public DayPhase Phase
+        {
+            get
+            {
+                int index = Mathf.Max(0, Served - 1) * 3 / CustomersPerDay;
+                return index <= 0 ? DayPhase.Morning : index == 1 ? DayPhase.Day : DayPhase.Evening;
+            }
+        }
 
         public DayCycle(Counter counter, HeroCatalog heroes, ItemCatalog items, SeededRng rng, int customersPerDay, int rent)
         {
@@ -39,7 +58,14 @@ namespace Pecunia.Core
                 return;
 
             Served++;
-            counter.NextCustomer();
+            DayPhase phase = Phase;
+            if (phase == DayPhase.Evening && !heroesBack)
+                BringHeroesBack();
+
+            if (phase == DayPhase.Evening && returning.Count > 0)
+                counter.Welcome(returning.Dequeue());
+            else
+                counter.NextCustomer(phase == DayPhase.Morning ? 0.85f : phase == DayPhase.Day ? 0.65f : 0.2f);
         }
 
         public void EndDay()
@@ -48,7 +74,7 @@ namespace Pecunia.Core
                 return;
 
             IsEvening = true;
-            news.Clear();
+            returning.Clear();
             foreach (Expedition trip in counter.Departed)
                 Resolve(trip);
             counter.Departed.Clear();
@@ -74,16 +100,30 @@ namespace Pecunia.Core
 
             Day++;
             Served = 0;
+            heroesBack = false;
+            news.Clear();
             IsEvening = false;
             counter.Journal.Day = Day;
             CallCustomer();
         }
 
-        public float SurvivalChance(HeroTypeDef type, ItemDef def, int condition)
+        void BringHeroesBack()
+        {
+            heroesBack = true;
+            foreach (Expedition trip in counter.Departed)
+            {
+                Resolve(trip);
+                if (trip.hero.alive)
+                    returning.Enqueue(trip);
+            }
+
+            counter.Departed.Clear();
+        }
+
+        public float SurvivalChance(HeroTypeDef type, int itemPower)
         {
             float power = type != null ? type.basePower : 10f;
-            if (def != null && condition > 0)
-                power += def.power * (0.3f + 0.7f * condition / 100f);
+            power += itemPower;
 
             float difficulty = 10f + (Day - 1) + Threat / 4f;
             return Mathf.Clamp(power / (power + difficulty), 0.05f, 0.95f);
@@ -93,9 +133,10 @@ namespace Pecunia.Core
         {
             HeroTypeDef type = heroes != null ? heroes.Find(trip.hero.typeId) : null;
             ItemDef def = items != null ? items.Find(trip.item.defId) : null;
-            string item = def != null ? "«" + def.displayName + "»" : "твоя покупка";
-            bool survived = rng.NextFloat() < SurvivalChance(type, def, trip.item.condition);
-            bool junk = trip.item.condition < 40;
+            string item = !string.IsNullOrEmpty(trip.item.fancyName) ? "«" + trip.item.fancyName + "»"
+                : def != null ? "«" + def.displayName + "»" : "твоя покупка";
+            bool survived = rng.NextFloat() < SurvivalChance(type, trip.item.truePower);
+            bool junk = trip.item.condition < 40 || Appraisal.IsFake(trip.item);
 
             trip.hero.alive = survived;
             if (!survived && type != null)

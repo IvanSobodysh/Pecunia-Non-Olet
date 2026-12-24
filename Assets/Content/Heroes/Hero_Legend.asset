@@ -14,8 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Pecunia.Game::Pecunia.Data.HeroTypeDef
   id: legend
   displayName: "\u041B\u0435\u0433\u0435\u043D\u0434\u0430\u0440\u043D\u0438\u0439"
-  budgetMin: 180
-  budgetMax: 360
+  budgetMin: 600
+  budgetMax: 1500
   priceKnowledge: 0.8
   patience: 1.2
   vigilance: 0.7

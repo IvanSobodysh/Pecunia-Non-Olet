@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c985953698ab9e24b8244a27e29e2c2c, type: 3}
+  m_Name: Item_gen_066
+  m_EditorClassIdentifier: Pecunia.Game::Pecunia.Data.ItemDef
+  id: gen_066
+  displayName: "\u041a\u043e\u0440\u043e\u043d\u0430 \u0422\u0438\u043c\u0447\u0430\u0441\u043e\u0432\u043e\u0433\u043e \u041a\u043e\u0440\u043e\u043b\u044f"
+  category: 2
+  rarity: 5
+  basePrice: 102
+  power: 35
+  tags:
+  - trinket
+  sprite: {fileID: 0}
+  effect: {fileID: 0}
+  latentTrait: 

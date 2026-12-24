@@ -14,15 +14,15 @@ MonoBehaviour:
   m_EditorClassIdentifier: Pecunia.Game::Pecunia.Data.HeroTypeDef
   id: village
   displayName: "\u0421\u0456\u043B\u044C\u0441\u044C\u043A\u0438\u0439 \u0433\u0435\u0440\u043E\u0439"
-  budgetMin: 10
-  budgetMax: 30
+  budgetMin: 30
+  budgetMax: 70
   priceKnowledge: 0.2
   patience: 1
   vigilance: 0.3
   spawnWeight: 1.4
   sellPriceMultiplier: 1
   buyPriceMultiplier: 0.95
-  maxBuyPrice: 30
+  maxBuyPrice: 70
   minRarityWanted: 0
   prefersJunk: 1
   plantsFakes: 0
