@@ -20,6 +20,11 @@ namespace Pecunia.UI
         [SerializeField] bool debugTools;
 
         DayCycle day;
+        GameObject tavern;
+        RectTransform chatRoot;
+        Text tavernButtonLabel;
+        readonly Queue<string> chatQueue = new Queue<string>();
+        float chatDelay;
         Text nextLabel;
 
         Counter counter;
@@ -70,6 +75,7 @@ namespace Pecunia.UI
 
         void Update()
         {
+            TickChat();
             if (inspecting)
                 counter.TickInspection(Time.deltaTime);
         }
@@ -361,9 +367,10 @@ namespace Pecunia.UI
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920, 1080);
 
+            bool hasForest = MakeBackground(canvasObject.transform, "Backgrounds/forest");
             var panel = CreateRect("Panel", canvasObject.transform);
             Stretch(panel);
-            panel.gameObject.AddComponent<Image>().color = new Color(0.12f, 0.1f, 0.08f, 0.94f);
+            panel.gameObject.AddComponent<Image>().color = new Color(0.12f, 0.1f, 0.08f, hasForest ? 0.6f : 0.94f);
 
             moneyLabel = CreateText("Гроші", panel, 36, TextAnchor.UpperLeft);
             Place(moneyLabel.rectTransform, 40f, -24f, 1600f, 48f);
@@ -413,8 +420,103 @@ namespace Pecunia.UI
             MakeButton(panel, "Купити", new Vector2(420f, 36f), Accept);
             MakeButton(panel, "Лупа", new Vector2(800f, 36f), ToggleInspect);
             MakeButton(panel, "Тикнути носом", new Vector2(1180f, 36f), Expose);
+            BuildTavern(canvasObject.transform);
             if (debugTools)
                 MakeButton(panel, "Випадкова річ на склад", new Vector2(1540f, 36f), () => counter.AddRandomStock());
+        }
+
+        static bool MakeBackground(Transform parent, string path)
+        {
+            var texture = Resources.Load<Texture2D>(path);
+            if (texture == null)
+                return false;
+
+            var rect = CreateRect("Background", parent);
+            Stretch(rect);
+            rect.gameObject.AddComponent<RawImage>().texture = texture;
+            var fit = rect.gameObject.AddComponent<AspectRatioFitter>();
+            fit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+            fit.aspectRatio = (float)texture.width / texture.height;
+            return true;
+        }
+
+        void BuildTavern(Transform canvas)
+        {
+            var root = CreateRect("Tavern", canvas);
+            Stretch(root);
+            root.gameObject.AddComponent<Image>().color = new Color(0.16f, 0.09f, 0.05f, 1f);
+            tavern = root.gameObject;
+            MakeBackground(root, "Backgrounds/tavern");
+
+            var box = CreateRect("Chat", root);
+            PlaceBottom(box, 40f, 130f, 1000f, 900f);
+            box.gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.65f);
+            box.gameObject.AddComponent<RectMask2D>();
+            chatRoot = CreateRect("Lines", box);
+            Stretch(chatRoot);
+            chatRoot.offsetMin = new Vector2(20f, 16f);
+            chatRoot.offsetMax = new Vector2(-20f, -16f);
+            AddList(chatRoot);
+            chatRoot.GetComponent<VerticalLayoutGroup>().childAlignment = TextAnchor.LowerLeft;
+
+            MakeButton(root, "Новий день", new Vector2(40f, 40f), NextCustomer);
+            tavernButtonLabel = root.GetChild(root.childCount - 1).GetComponentInChildren<Text>();
+            tavern.SetActive(false);
+        }
+
+        void OpenTavern()
+        {
+            Clear(chatRoot);
+            chatQueue.Clear();
+            tavern.SetActive(true);
+            tavernButtonLabel.text = day.GameOver ? "Почати заново" : "Новий день";
+
+            foreach (string line in day.News)
+                chatQueue.Enqueue("<color=#ffd45a>[Вісті] " + line + "</color>");
+
+            var events = new List<ChatEvent>();
+            foreach (JournalEntry entry in counter.Journal.Entries)
+            {
+                if (entry.day != day.Day)
+                    continue;
+
+                string kind = entry.kind == "sell" ? "sold" : entry.kind == "buy" ? "bought" : entry.kind;
+                ItemDef def = catalog.Find(entry.itemDefId);
+                events.Add(new ChatEvent { kind = kind, hero = entry.heroName, item = def != null ? def.displayName : "щось" });
+            }
+
+            events.AddRange(day.Outcomes);
+
+            var nicks = new List<string>();
+            foreach (HeroTypeDef type in heroes.types)
+            {
+                if (type != null && type.namePool != null)
+                    nicks.AddRange(type.namePool);
+            }
+
+            TextAsset source = Resources.Load<TextAsset>("tavern_chat");
+            var phrases = TavernChat.Parse(source != null ? source.text : string.Empty);
+            var rng = new SeededRng(seed + day.Day);
+            foreach (ChatLine line in TavernChat.Build(phrases, events, nicks, rng, 16))
+                chatQueue.Enqueue("<color=#7fd0ff>" + line.nick + ":</color> " + line.text);
+
+            chatDelay = 0.3f;
+        }
+
+        void TickChat()
+        {
+            if (tavern == null || !tavern.activeSelf || chatQueue.Count == 0)
+                return;
+
+            chatDelay -= Time.deltaTime;
+            if (chatDelay > 0f)
+                return;
+
+            AddLine(chatRoot, chatQueue.Dequeue());
+            chatDelay = UnityEngine.Random.Range(0.6f, 1.8f);
+            // Старі повідомлення їдуть за верхній край і видаляються.
+            if (chatRoot.childCount > 30)
+                Destroy(chatRoot.GetChild(0).gameObject);
         }
 
         Slider MakeSlider(Transform parent, Vector2 position)
@@ -457,6 +559,8 @@ namespace Pecunia.UI
         {
             inspecting = false;
             statusLabel.text = "";
+            if (tavern != null)
+                tavern.SetActive(false);
 
             if (day.GameOver)
             {
@@ -469,7 +573,10 @@ namespace Pecunia.UI
             else if (day.CanCallCustomer)
                 day.CallCustomer();
             else
+            {
                 day.EndDay();
+                OpenTavern();
+            }
         }
 
         void MakeButton(Transform parent, string label, Vector2 position, UnityEngine.Events.UnityAction action)

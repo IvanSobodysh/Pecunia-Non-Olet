@@ -29,6 +29,7 @@ namespace Pecunia.Core
         public bool IsEvening { get; private set; }
         public bool GameOver { get; private set; }
         public IReadOnlyList<string> News => news;
+        public List<ChatEvent> Outcomes { get; } = new List<ChatEvent>();
         public bool CanCallCustomer => !IsEvening && (Served < CustomersPerDay || returning.Count > 0);
 
         // IsEvening означає «крамницю зачинено», а це час доби поточного клієнта.
@@ -102,6 +103,7 @@ namespace Pecunia.Core
             Served = 0;
             heroesBack = false;
             news.Clear();
+            Outcomes.Clear();
             IsEvening = false;
             counter.Journal.Day = Day;
             CallCustomer();
@@ -153,6 +155,12 @@ namespace Pecunia.Core
                     : " загинув у поході. Навіть " + item + " не допомогло.";
 
             news.Add(trip.hero.name + text);
+            Outcomes.Add(new ChatEvent
+            {
+                kind = !survived ? (junk ? "junk" : "died") : (junk ? "survived" : "win"),
+                hero = trip.hero.name,
+                item = item.Trim('«', '»')
+            });
         }
     }
 }
