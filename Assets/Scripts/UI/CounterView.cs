@@ -18,6 +18,7 @@ namespace Pecunia.UI
         [SerializeField] int customersPerDay = 12;
         [SerializeField] int rent = 60;
         [SerializeField] bool debugTools;
+        [SerializeField] string language = "uk";
 
         DayCycle day;
         GameObject tavern;
@@ -32,6 +33,7 @@ namespace Pecunia.UI
         RectTransform stockRoot;
         RectTransform visitRoot;
         Text moneyLabel;
+        Text eventLabel;
         Text statusLabel;
         bool inspecting;
         Slider offerSlider;
@@ -44,11 +46,18 @@ namespace Pecunia.UI
         Text slotLabel;
         Text offerButtonLabel;
 
+        Sprite[] bodies = new Sprite[0];
+        Sprite[] heads = new Sprite[0];
+
         void Awake()
         {
+            TextAsset texts = Resources.Load<TextAsset>("Localization/" + language);
+            Loc.Load(texts != null ? texts.text : string.Empty);
             CreateGame();
             font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             EnsureEventSystem();
+            bodies = Resources.LoadAll<Sprite>("Avatars/Bodies");
+            heads = Resources.LoadAll<Sprite>("Avatars/Heads");
             BuildCanvas();
             day.CallCustomer();
         }
@@ -61,6 +70,7 @@ namespace Pecunia.UI
             var rng = new SeededRng(seed);
             counter = new Counter(catalog, heroes, rarityTable, rng, startingMoney);
             day = new DayCycle(counter, heroes, catalog, rng, customersPerDay, rent);
+            day.Events = Resources.LoadAll<EventDef>("Events");
             // Стартовий товар, щоб зранку було що продавати.
             for (int i = 0; i < 8; i++)
                 counter.AddRandomStock();
@@ -83,14 +93,15 @@ namespace Pecunia.UI
         void Rebuild()
         {
             if (moneyLabel != null)
-                moneyLabel.text = "День " + day.Day + ", " + PhaseName(day.Phase) + "   ·   Гроші: " + counter.Money
-                    + "   ·   Клієнт " + day.Served + "/" + day.CustomersPerDay
-                    + "   ·   Оренда: " + day.Rent;
+            {
+                moneyLabel.text = Loc.T("header", day.Day, PhaseName(day.Phase), counter.Money, day.Served, day.CustomersToday, day.Rent);
+                eventLabel.text = day.Current != null ? Loc.T("news.event", Loc.T("event." + day.Current.id)) : "";
+            }
 
             if (nextLabel != null)
-                nextLabel.text = day.GameOver ? "Почати заново"
-                    : day.IsEvening ? "Новий день"
-                    : day.CanCallCustomer ? "Наступний клієнт" : "Закрити крамницю";
+                nextLabel.text = day.GameOver ? Loc.T("btn.restart")
+                    : day.IsEvening ? Loc.T("btn.newday")
+                    : day.CanCallCustomer ? Loc.T("btn.next") : Loc.T("btn.close");
 
             CustomerVisit visit = counter.Visit;
             if (visit == null || visit.fled)
@@ -107,8 +118,8 @@ namespace Pecunia.UI
             {
                 slot.gameObject.SetActive(request);
                 ItemInstance placed = slotUid != null ? counter.Stock.Find(slotUid) : null;
-                slotLabel.text = placed != null ? Describe(placed) : "Перетягни сюди річ зі складу";
-                offerButtonLabel.text = request ? "Продати" : "Запропонувати";
+                slotLabel.text = placed != null ? Describe(placed) : Loc.T("slot.empty");
+                offerButtonLabel.text = request ? Loc.T("btn.sell") : Loc.T("btn.offer");
             }
 
             RebuildStock();
@@ -118,7 +129,7 @@ namespace Pecunia.UI
 
         static string PhaseName(DayPhase phase)
         {
-            return phase == DayPhase.Morning ? "ранок" : phase == DayPhase.Day ? "день" : "вечір";
+            return Loc.T("phase." + phase.ToString().ToLowerInvariant());
         }
 
         void RefreshOffer()
@@ -145,7 +156,7 @@ namespace Pecunia.UI
         void ShowOffer(float value)
         {
             if (offerLabel != null)
-                offerLabel.text = "Твоя ціна: " + Mathf.RoundToInt(value);
+                offerLabel.text = Loc.T("offer.label", Mathf.RoundToInt(value));
         }
 
         void Offer()
@@ -160,19 +171,19 @@ namespace Pecunia.UI
             {
                 case OfferResult.Accepted:
                     inspecting = false;
-                    statusLabel.text = "По руках!";
+                    statusLabel.text = Loc.T("deal.shake");
                     break;
                 case OfferResult.Countered:
-                    statusLabel.text = "Герой називає зустрічну ціну: " + counter.Visit.price;
+                    statusLabel.text = Loc.T("deal.counter", counter.Visit.price);
                     break;
                 case OfferResult.Left:
-                    statusLabel.text = "Терпець урвався. Клієнт пішов.";
+                    statusLabel.text = Loc.T("deal.impatient");
                     break;
                 case OfferResult.NotEnoughMoney:
-                    statusLabel.text = "Не вистачає грошей.";
+                    statusLabel.text = Loc.T("deal.nomoney");
                     break;
                 default:
-                    statusLabel.text = "Торгуватися нема з ким.";
+                    statusLabel.text = Loc.T("deal.nobody");
                     break;
             }
         }
@@ -181,18 +192,18 @@ namespace Pecunia.UI
         {
             if (slotUid == null)
             {
-                statusLabel.text = "Спершу поклади річ у слот.";
+                statusLabel.text = Loc.T("sale.putfirst");
                 return;
             }
 
             switch (counter.SellRequested(slotUid, Mathf.RoundToInt(offerSlider.value)))
             {
-                case SaleResult.Sold: statusLabel.text = "Продано!"; break;
-                case SaleResult.Countered: statusLabel.text = "Дорого. Дам " + counter.Visit.price + "."; break;
-                case SaleResult.Left: statusLabel.text = "Клієнт пішов."; break;
-                case SaleResult.Caught: statusLabel.text = "«Ти мене за дурня тримаєш?!» Підробку викрито."; break;
-                case SaleResult.NotSuitable: statusLabel.text = "«Це не те, що я просив»."; break;
-                default: statusLabel.text = "Нема кому продавати."; break;
+                case SaleResult.Sold: statusLabel.text = Loc.T("sale.sold"); break;
+                case SaleResult.Countered: statusLabel.text = Loc.T("sale.counter", counter.Visit.price); break;
+                case SaleResult.Left: statusLabel.text = Loc.T("sale.left"); break;
+                case SaleResult.Caught: statusLabel.text = Loc.T("sale.caught"); break;
+                case SaleResult.NotSuitable: statusLabel.text = Loc.T("sale.wrong"); break;
+                default: statusLabel.text = Loc.T("sale.nobody"); break;
             }
         }
 
@@ -200,34 +211,34 @@ namespace Pecunia.UI
         {
             switch (counter.Expose())
             {
-                case OfferResult.Accepted: statusLabel.text = "Спіймав! Ціна впала до " + counter.Visit.price + "."; break;
-                case OfferResult.Countered: statusLabel.text = "Доказів нема. Клієнт образився й підняв ціну."; break;
-                case OfferResult.Left: statusLabel.text = "Клієнт хапає річ і йде."; break;
-                default: statusLabel.text = "Зараз тикати нема в що."; break;
+                case OfferResult.Accepted: statusLabel.text = Loc.T("expose.ok", counter.Visit.price); break;
+                case OfferResult.Countered: statusLabel.text = Loc.T("expose.offended"); break;
+                case OfferResult.Left: statusLabel.text = Loc.T("expose.fled"); break;
+                default: statusLabel.text = Loc.T("expose.none"); break;
             }
         }
 
         string ItemName(ItemInstance item)
         {
             if (!string.IsNullOrEmpty(item.fancyName))
-                return item.fancyName;
+                return Loc.T(item.fancyName);
 
             ItemDef def = catalog != null ? catalog.Find(item.defId) : null;
-            return def != null ? def.displayName : item.defId;
+            return def != null ? Loc.Or("item." + def.id, def.displayName) : item.defId;
         }
 
         static string PowerText(ItemInstance item, int step)
         {
             if (step <= 0)
-                return "сила " + item.apparentPower + "?";
+                return Loc.T("power.guess", item.apparentPower);
 
             Appraisal.Range(item, step, out int low, out int high);
-            return low == high ? "сила " + low : "сила " + low + "–" + high;
+            return Loc.T("power.value", low == high ? low.ToString() : low + "–" + high);
         }
 
         string Describe(ItemInstance item)
         {
-            return ItemName(item) + "\n" + PowerText(item, item.studied) + " · стан " + item.condition;
+            return Loc.T("item.describe", ItemName(item), PowerText(item, item.studied), item.condition);
         }
 
         void RebuildStock()
@@ -239,7 +250,7 @@ namespace Pecunia.UI
             IReadOnlyList<ItemInstance> items = counter.Stock.Items;
             if (items.Count == 0)
             {
-                AddLine(stockRoot, "Склад порожній.");
+                AddLine(stockRoot, Loc.T("stock.empty"));
                 return;
             }
 
@@ -251,6 +262,19 @@ namespace Pecunia.UI
                 card.gameObject.AddComponent<Image>().color = new Color(0.3f, 0.25f, 0.18f, 1f);
                 var text = CreateText(Describe(item), card, 20, TextAnchor.MiddleCenter);
                 Stretch(text.rectTransform);
+                ItemDef def = catalog.Find(item.defId);
+                if (def != null && def.sprite != null)
+                {
+                    var icon = CreateRect("Icon", card);
+                    icon.anchorMin = Vector2.zero;
+                    icon.anchorMax = new Vector2(0f, 1f);
+                    icon.offsetMin = new Vector2(6f, 6f);
+                    icon.offsetMax = new Vector2(78f, -6f);
+                    var image = icon.gameObject.AddComponent<Image>();
+                    image.sprite = def.sprite;
+                    image.preserveAspect = true;
+                    text.rectTransform.offsetMin = new Vector2(82f, 0f);
+                }
                 var drag = card.gameObject.AddComponent<DragItem>();
                 drag.slot = slot;
                 string uid = item.uid;
@@ -266,7 +290,7 @@ namespace Pecunia.UI
             Clear(visitRoot);
             if (day.IsEvening)
             {
-                AddLine(visitRoot, "Вечірні новини");
+                AddLine(visitRoot, Loc.T("visit.news"));
                 int first = Mathf.Max(0, day.News.Count - 12);
                 for (int i = first; i < day.News.Count; i++)
                     AddLine(visitRoot, day.News[i]);
@@ -276,50 +300,65 @@ namespace Pecunia.UI
             CustomerVisit visit = counter.Visit;
             if (visit == null || visit.hero == null)
             {
-                AddLine(visitRoot, "Нікого немає.");
+                AddLine(visitRoot, Loc.T("visit.nobody"));
                 return;
             }
 
             if (visit.fled)
             {
-                AddLine(visitRoot, visit.hero.name + " іде геть.");
+                AddLine(visitRoot, Loc.T("visit.leaving", visit.hero.name));
                 return;
             }
 
+            AddAvatar(visit.hero);
             string who = visit.hero.name + " (" + HeroTitle(visit.hero.typeId) + ")";
             if (visit.intent == DealIntent.Request)
             {
-                AddLine(visitRoot, who + " хоче купити: " + Want(visit));
+                AddLine(visitRoot, Loc.T("visit.want", who, Want(visit)));
                 return;
             }
 
             int step = Mathf.Min(visit.revealedFacts, Appraisal.Steps);
             if (!string.IsNullOrEmpty(visit.greeting))
                 AddLine(visitRoot, "«" + visit.greeting + "»");
-            AddLine(visitRoot, who + " продає «" + ItemName(visit.item) + "» за " + visit.price);
-            AddLine(visitRoot, "На вигляд: сила " + visit.item.apparentPower + ", стан " + visit.claimedCondition);
-            AddLine(visitRoot, "Нерви: " + Mathf.RoundToInt(visit.nervousness));
-            AddLine(visitRoot, step == 0 ? "Під лупою ще нічого не видно." : "Під лупою: " + PowerText(visit.item, step));
+            AddLine(visitRoot, Loc.T("visit.sells", who, ItemName(visit.item), visit.price));
+            AddLine(visitRoot, Loc.T("visit.looks", visit.item.apparentPower, visit.claimedCondition));
+            AddLine(visitRoot, Loc.T("visit.nerves", Mathf.RoundToInt(visit.nervousness)));
+            AddLine(visitRoot, step == 0 ? Loc.T("visit.nothing") : Loc.T("visit.under", PowerText(visit.item, step)));
             if (Appraisal.HasEvidence(visit.item, step))
-                AddLine(visitRoot, "Щось тут не так. Можна тикнути носом!");
+                AddLine(visitRoot, Loc.T("visit.suspicious"));
         }
 
         static string Want(CustomerVisit visit)
         {
-            string category;
-            switch (visit.wantCategory)
-            {
-                case ItemCategory.Weapon: category = "зброю"; break;
-                case ItemCategory.Armor: category = "обладунок"; break;
-                case ItemCategory.Trinket: category = "амулет чи дрібничку"; break;
-                case ItemCategory.Material: category = "матеріали"; break;
-                case ItemCategory.Consumable: category = "витратне"; break;
-                default: category = "якийсь мотлох"; break;
-            }
-
-            string[] rarity = { "", " (зелена або краща)", " (синя або краща)", " (фіолетова або краща)", " (золота або краща)", " (помаранчева)" };
+            string want = Loc.T("want." + (int)visit.wantCategory);
             int index = (int)visit.wantRarity - (int)ItemRarity.White;
-            return category + rarity[Mathf.Clamp(index, 0, rarity.Length - 1)];
+            return index > 0 ? want + " " + Loc.T("rarity." + index) : want;
+        }
+
+        // Аватар складається з тіла та голови; номер береться з героя, тому він не змінюється.
+        void AddAvatar(HeroInstance hero)
+        {
+            if (bodies.Length == 0 && heads.Length == 0)
+                return;
+
+            var box = CreateRect("Avatar", visitRoot);
+            var size = box.gameObject.AddComponent<LayoutElement>();
+            size.minHeight = 220f;
+            AddLayer(box, bodies, hero.look);
+            AddLayer(box, heads, hero.look / 997);
+        }
+
+        static void AddLayer(RectTransform box, Sprite[] set, int number)
+        {
+            if (set.Length == 0)
+                return;
+
+            var layer = CreateRect("Layer", box);
+            Stretch(layer);
+            var image = layer.gameObject.AddComponent<Image>();
+            image.sprite = set[number % set.Length];
+            image.preserveAspect = true;
         }
 
         void Accept()
@@ -330,18 +369,18 @@ namespace Pecunia.UI
 
             if (visit.intent == DealIntent.Sell && counter.Money < visit.price)
             {
-                statusLabel.text = "Не вистачає грошей.";
+                statusLabel.text = Loc.T("deal.nomoney");
                 return;
             }
 
             if (!counter.TryAccept())
             {
-                statusLabel.text = "Угода не вийшла.";
+                statusLabel.text = Loc.T("deal.failed");
                 return;
             }
 
             inspecting = false;
-            statusLabel.text = "Угоду укладено.";
+            statusLabel.text = Loc.T("deal.done");
         }
 
         void ToggleInspect()
@@ -350,12 +389,12 @@ namespace Pecunia.UI
             if (visit == null || visit.fled || visit.intent != DealIntent.Sell)
             {
                 inspecting = false;
-                statusLabel.text = "Оглядати можна лише чужий товар.";
+                statusLabel.text = Loc.T("loupe.only");
                 return;
             }
 
             inspecting = !inspecting;
-            statusLabel.text = inspecting ? "Лупа працює. Що довше дивишся, то точніша вилка." : "Лупу прибрано.";
+            statusLabel.text = inspecting ? Loc.T("loupe.on") : Loc.T("loupe.off");
         }
 
         void BuildCanvas()
@@ -375,10 +414,13 @@ namespace Pecunia.UI
             moneyLabel = CreateText("Гроші", panel, 36, TextAnchor.UpperLeft);
             Place(moneyLabel.rectTransform, 40f, -24f, 1600f, 48f);
 
+            eventLabel = CreateText("", panel, 22, TextAnchor.UpperRight);
+            Place(eventLabel.rectTransform, 1100f, -78f, 780f, 50f);
+
             statusLabel = CreateText("", panel, 24, TextAnchor.UpperLeft);
             Place(statusLabel.rectTransform, 40f, -78f, 1200f, 36f);
 
-            CreateText("Склад", panel, 30, TextAnchor.UpperLeft);
+            CreateText(Loc.T("title.stock"), panel, 30, TextAnchor.UpperLeft);
             var stockTitle = panel.GetChild(panel.childCount - 1).GetComponent<Text>();
             Place(stockTitle.rectTransform, 40f, -130f, 800f, 40f);
 
@@ -392,7 +434,7 @@ namespace Pecunia.UI
             grid.cellSize = new Vector2(280f, 84f);
             grid.spacing = new Vector2(8f, 8f);
 
-            var visitTitle = CreateText("Клієнт", panel, 30, TextAnchor.UpperLeft);
+            var visitTitle = CreateText(Loc.T("title.customer"), panel, 30, TextAnchor.UpperLeft);
             Place(visitTitle.rectTransform, 960f, -130f, 800f, 40f);
 
             visitRoot = CreateRect("Visit", panel);
@@ -412,17 +454,17 @@ namespace Pecunia.UI
             offerSlider = MakeSlider(panel, new Vector2(40f, 128f));
             offerLabel = CreateText("", panel, 28, TextAnchor.MiddleLeft);
             PlaceBottom(offerLabel.rectTransform, 780f, 116f, 360f, 64f);
-            MakeButton(panel, "Запропонувати", new Vector2(1180f, 116f), Offer);
+            MakeButton(panel, Loc.T("btn.offer"), new Vector2(1180f, 116f), Offer);
             offerButtonLabel = panel.GetChild(panel.childCount - 1).GetComponentInChildren<Text>();
 
-            MakeButton(panel, "Наступний клієнт", new Vector2(40f, 36f), NextCustomer);
+            MakeButton(panel, Loc.T("btn.next"), new Vector2(40f, 36f), NextCustomer);
             nextLabel = panel.GetChild(panel.childCount - 1).GetComponentInChildren<Text>();
-            MakeButton(panel, "Купити", new Vector2(420f, 36f), Accept);
-            MakeButton(panel, "Лупа", new Vector2(800f, 36f), ToggleInspect);
-            MakeButton(panel, "Тикнути носом", new Vector2(1180f, 36f), Expose);
+            MakeButton(panel, Loc.T("btn.buy"), new Vector2(420f, 36f), Accept);
+            MakeButton(panel, Loc.T("btn.loupe"), new Vector2(800f, 36f), ToggleInspect);
+            MakeButton(panel, Loc.T("btn.expose"), new Vector2(1180f, 36f), Expose);
             BuildTavern(canvasObject.transform);
             if (debugTools)
-                MakeButton(panel, "Випадкова річ на склад", new Vector2(1540f, 36f), () => counter.AddRandomStock());
+                MakeButton(panel, Loc.T("btn.debug"), new Vector2(1540f, 36f), () => counter.AddRandomStock());
         }
 
         static bool MakeBackground(Transform parent, string path)
@@ -459,7 +501,7 @@ namespace Pecunia.UI
             AddList(chatRoot);
             chatRoot.GetComponent<VerticalLayoutGroup>().childAlignment = TextAnchor.LowerLeft;
 
-            MakeButton(root, "Новий день", new Vector2(40f, 40f), NextCustomer);
+            MakeButton(root, Loc.T("btn.newday"), new Vector2(40f, 40f), NextCustomer);
             tavernButtonLabel = root.GetChild(root.childCount - 1).GetComponentInChildren<Text>();
             tavern.SetActive(false);
         }
@@ -469,10 +511,10 @@ namespace Pecunia.UI
             Clear(chatRoot);
             chatQueue.Clear();
             tavern.SetActive(true);
-            tavernButtonLabel.text = day.GameOver ? "Почати заново" : "Новий день";
+            tavernButtonLabel.text = day.GameOver ? Loc.T("btn.restart") : Loc.T("btn.newday");
 
             foreach (string line in day.News)
-                chatQueue.Enqueue("<color=#ffd45a>[Вісті] " + line + "</color>");
+                chatQueue.Enqueue("<color=#ffd45a>" + Loc.T("chat.news") + " " + line + "</color>");
 
             var events = new List<ChatEvent>();
             foreach (JournalEntry entry in counter.Journal.Entries)
@@ -482,7 +524,7 @@ namespace Pecunia.UI
 
                 string kind = entry.kind == "sell" ? "sold" : entry.kind == "buy" ? "bought" : entry.kind;
                 ItemDef def = catalog.Find(entry.itemDefId);
-                events.Add(new ChatEvent { kind = kind, hero = entry.heroName, item = def != null ? def.displayName : "щось" });
+                events.Add(new ChatEvent { kind = kind, hero = entry.heroName, item = def != null ? Loc.Or("item." + def.id, def.displayName) : Loc.T("something") });
             }
 
             events.AddRange(day.Outcomes);
@@ -494,11 +536,14 @@ namespace Pecunia.UI
                     nicks.AddRange(type.namePool);
             }
 
-            TextAsset source = Resources.Load<TextAsset>("tavern_chat");
+            TextAsset source = Resources.Load<TextAsset>("Localization/chat_" + language);
             var phrases = TavernChat.Parse(source != null ? source.text : string.Empty);
             var rng = new SeededRng(seed + day.Day);
             foreach (ChatLine line in TavernChat.Build(phrases, events, nicks, rng, 16))
                 chatQueue.Enqueue("<color=#7fd0ff>" + line.nick + ":</color> " + line.text);
+
+            if (day.Upcoming != null)
+                chatQueue.Enqueue("<color=#7fd0ff>" + nicks[rng.NextIndex(nicks.Count)] + ":</color> " + Loc.T("hint." + day.Upcoming.id));
 
             chatDelay = 0.3f;
         }
@@ -513,7 +558,7 @@ namespace Pecunia.UI
                 return;
 
             AddLine(chatRoot, chatQueue.Dequeue());
-            chatDelay = UnityEngine.Random.Range(0.6f, 1.8f);
+            chatDelay = UnityEngine.Random.Range(1f, 3f);
             // Старі повідомлення їдуть за верхній край і видаляються.
             if (chatRoot.childCount > 30)
                 Destroy(chatRoot.GetChild(0).gameObject);

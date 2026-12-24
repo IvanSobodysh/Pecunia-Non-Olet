@@ -1,0 +1,23 @@
+[noise]
+LFG dark forest, need a tank / I am a tank / you are in your underwear / tank underwear
+WTS wolf pelt, almost no wolf
+where is the quest grandpa? / by the well / there is only a goat / that is him
+brb mom is calling
+selling my spot in the boss queue
+my mop got nerfed, rebalance!
+[sold]
+got "{item}" from the shopkeeper, dragon beware
+[bought]
+sold "{item}" to the shopkeeper, he has no idea where I found it
+[died]
+press F for {hero} / F / F / so where is the loot?
+[junk]
+{hero} took "{item}" to a troll. it came unglued / classic
+[survived]
+{hero} made it back with "{item}", I lost two mushrooms
+[win]
+guys "{item}" actually slaps
+[caught]
+shopkeeper tried to push "{item}" on me
+[flee]
+he stared at "{item}" for ages, I ran

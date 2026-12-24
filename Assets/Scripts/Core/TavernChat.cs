@@ -50,7 +50,7 @@ namespace Pecunia.Core
                 for (int i = 0; i < noiseCount && pool.Count > 0; i++)
                 {
                     int index = rng.NextIndex(pool.Count);
-                    blocks.Add(Talk(pool[index], default, nicks, rng));
+                    blocks.Add(Talk(pool[index], default(ChatEvent), nicks, rng));
                     pool.RemoveAt(index);
                 }
             }
@@ -78,7 +78,7 @@ namespace Pecunia.Core
             foreach (string part in phrase.Split(new[] { " / " }, System.StringSplitOptions.None))
             {
                 string nick = talk.Count == 0 && own ? about.hero
-                    : nicks.Count > 0 ? nicks[rng.NextIndex(nicks.Count)] : "Анонім";
+                    : nicks.Count > 0 ? nicks[rng.NextIndex(nicks.Count)] : Loc.T("chat.anon");
                 talk.Add(new ChatLine
                 {
                     nick = nick,

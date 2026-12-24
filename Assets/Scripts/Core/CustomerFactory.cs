@@ -79,8 +79,9 @@ namespace Pecunia.Core
                 return null;
 
             int condition = type.plantsFakes ? rng.NextInt(20, 46) : rng.NextInt(40, 101);
-            CustomerVisit visit = CreateSale(type, def, condition);
+            CustomerVisit visit = CreateSale(type, def, Condition(condition));
             Disguise(type, def, visit);
+            ApplyEventPrice(def, visit);
             return visit;
         }
 
@@ -149,10 +150,6 @@ namespace Pecunia.Core
             });
         }
 
-        static readonly string[] FancyWeapons = { "Демоноруб Вічного Полум'я", "Душогуб Імператора", "Клинок Тисячі Сліз" };
-        static readonly string[] FancyArmor = { "Панцир Безсмертного", "Обладунок Драконячого Лорда", "Шкура Самої Темряви" };
-        static readonly string[] FancyTrinkets = { "Око Архімага", "Амулет Невразливості", "Перстень Долі" };
-
         // Іноді видима сила бреше: пафосна підробка або невзрачний скарб.
         void Disguise(HeroTypeDef type, ItemDef def, CustomerVisit visit)
         {
@@ -165,9 +162,9 @@ namespace Pecunia.Core
             {
                 item.apparentPower = rng.NextInt(40, 91);
                 item.truePower = rng.NextInt(0, 7);
-                string[] names = def.category == ItemCategory.Weapon ? FancyWeapons
-                    : def.category == ItemCategory.Armor ? FancyArmor : FancyTrinkets;
-                item.fancyName = names[rng.NextIndex(names.Length)];
+                string kind = def.category == ItemCategory.Weapon ? "weapon"
+                    : def.category == ItemCategory.Armor ? "armor" : "trinket";
+                item.fancyName = "fancy." + kind + "." + rng.NextIndex(3);
             }
             else if (rng.NextFloat() < 0.12f)
                 item.truePower += rng.NextInt(20, 41);
@@ -219,6 +216,24 @@ namespace Pecunia.Core
                 wantRarity = inStock != null && inStock.rarity < type.minRarityWanted ? inStock.rarity : type.minRarityWanted,
                 patienceLeft = Mathf.Max(1, Mathf.RoundToInt(type.patience * 3f))
             };
+        }
+
+        public EventDef ActiveEvent { get; set; }
+        readonly List<HeroInstance> known = new List<HeroInstance>();
+
+        int Condition(int value)
+        {
+            return Mathf.Clamp(value + (ActiveEvent != null ? ActiveEvent.conditionShift : 0), 5, 100);
+        }
+
+        void ApplyEventPrice(ItemDef def, CustomerVisit visit)
+        {
+            if (ActiveEvent == null || visit == null)
+                return;
+
+            float multiplier = ActiveEvent.PriceFor(ActiveEvent.sellerPrice, def.category);
+            visit.price = Mathf.Max(1, Mathf.RoundToInt(visit.price * multiplier));
+            visit.limit = Mathf.Max(1, Mathf.RoundToInt(visit.limit * multiplier));
         }
 
         public int PriceOf(ItemDef def, int condition)
@@ -331,6 +346,18 @@ namespace Pecunia.Core
             int min = Mathf.Min(type.budgetMin, type.budgetMax);
             int max = Mathf.Max(type.budgetMin, type.budgetMax);
             int money = min >= max ? min : rng.NextInt(min, max + 1);
+            // Старі знайомі повертаються з тим самим ім'ям і виглядом.
+            if (rng.NextFloat() < 0.4f)
+            {
+                List<HeroInstance> regulars = known.FindAll(h => h.alive && h.typeId == type.id);
+                if (regulars.Count > 0)
+                {
+                    HeroInstance old = regulars[rng.NextIndex(regulars.Count)];
+                    old.money = Mathf.Max(0, money);
+                    return old;
+                }
+            }
+
             string name = type.displayName;
             if (type.namePool != null && type.namePool.Length > 0)
             {
@@ -339,14 +366,17 @@ namespace Pecunia.Core
                     name = picked;
             }
 
-            return new HeroInstance
+            var hero = new HeroInstance
             {
                 uid = System.Guid.NewGuid().ToString("N"),
                 typeId = type.id,
                 name = name,
                 money = Mathf.Max(0, money),
-                alive = true
+                alive = true,
+                look = rng.NextInt(0, 1000000)
             };
+            known.Add(hero);
+            return hero;
         }
 
         static List<Offer> Prefer(HeroTypeDef type, List<Offer> fits)

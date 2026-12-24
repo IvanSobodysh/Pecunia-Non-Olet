@@ -15,6 +15,13 @@ namespace Pecunia.Core
         public int Money { get; private set; }
         public CustomerVisit Visit { get; private set; }
         public event Action Changed;
+
+        EventDef activeEvent;
+        public EventDef ActiveEvent
+        {
+            get => activeEvent;
+            set { activeEvent = value; factory.ActiveEvent = value; }
+        }
         public System.Collections.Generic.List<Expedition> Departed { get; } = new System.Collections.Generic.List<Expedition>();
 
         public bool Pay(int amount)
@@ -68,7 +75,7 @@ namespace Pecunia.Core
                 return;
 
             visit.hero = trip.hero;
-            visit.greeting = "Я з походу! Твоя покупка не підвела, дивись, що приніс.";
+            visit.greeting = Loc.T("greeting.return");
             Present(visit);
         }
 
@@ -126,7 +133,8 @@ namespace Pecunia.Core
 
             HeroTypeDef type = factory.FindHero(visit.hero.typeId);
             int value = Appraisal.Value(factory.PriceOf(def, item.condition), def, item.condition, item.apparentPower);
-            return Mathf.Max(1, Mathf.RoundToInt(value * (type != null ? type.buyPriceMultiplier : 1f)));
+            float news = activeEvent != null ? activeEvent.PriceFor(activeEvent.buyerPrice, def.category) : 1f;
+            return Mathf.Max(1, Mathf.RoundToInt(value * news * (type != null ? type.buyPriceMultiplier : 1f)));
         }
 
         public SaleResult SellRequested(string uid, int ask)
@@ -148,6 +156,8 @@ namespace Pecunia.Core
             if (Appraisal.IsFake(item) && visit.checkedItems.Add(uid))
             {
                 float chance = type.vigilance * (0.3f + 0.5f * ask / suggested);
+                if (activeEvent != null)
+                    chance *= activeEvent.vigilance;
                 if (rng.NextFloat() < chance)
                     return Leave("caught", SaleResult.Caught);
             }

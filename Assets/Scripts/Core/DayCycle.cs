@@ -29,15 +29,44 @@ namespace Pecunia.Core
         public bool IsEvening { get; private set; }
         public bool GameOver { get; private set; }
         public IReadOnlyList<string> News => news;
+        public IReadOnlyList<EventDef> Events { get; set; }
+        public EventDef Current => counter.ActiveEvent;
+        public EventDef Upcoming { get; private set; }
+        int eventDaysLeft;
+
+        public int CustomersToday => Mathf.Max(1, Mathf.RoundToInt(CustomersPerDay * (Current != null ? Current.customers : 1f)));
+
+        // Подію обирають напередодні, щоб таверна могла натякнути.
+        void PlanEvent()
+        {
+            Upcoming = null;
+            if (eventDaysLeft <= 1 && Events != null && Events.Count > 0 && rng.NextFloat() < 0.6f)
+                Upcoming = Events[rng.NextIndex(Events.Count)];
+        }
+
+        void AdvanceEvent()
+        {
+            if (eventDaysLeft > 0)
+                eventDaysLeft--;
+            if (eventDaysLeft == 0)
+                counter.ActiveEvent = null;
+            if (Upcoming == null)
+                return;
+
+            counter.ActiveEvent = Upcoming;
+            eventDaysLeft = Mathf.Max(1, Upcoming.duration);
+            Threat = Mathf.Min(100, Threat + Upcoming.threat);
+            Upcoming = null;
+        }
         public List<ChatEvent> Outcomes { get; } = new List<ChatEvent>();
-        public bool CanCallCustomer => !IsEvening && (Served < CustomersPerDay || returning.Count > 0);
+        public bool CanCallCustomer => !IsEvening && (Served < CustomersToday || returning.Count > 0);
 
         // IsEvening означає «крамницю зачинено», а це час доби поточного клієнта.
         public DayPhase Phase
         {
             get
             {
-                int index = Mathf.Max(0, Served - 1) * 3 / CustomersPerDay;
+                int index = Mathf.Max(0, Served - 1) * 3 / CustomersToday;
                 return index <= 0 ? DayPhase.Morning : index == 1 ? DayPhase.Day : DayPhase.Evening;
             }
         }
@@ -81,16 +110,17 @@ namespace Pecunia.Core
             counter.Departed.Clear();
 
             if (news.Count == 0)
-                news.Add("Ніхто з твоїм товаром сьогодні в похід не пішов.");
+                news.Add(Loc.T("news.none"));
 
             if (counter.Pay(Rent))
-                news.Add("Оренду сплачено: " + Rent);
+                news.Add(Loc.T("news.rent", Rent));
             else
             {
                 GameOver = true;
-                news.Add("На оренду бракує грошей. Крамницю забрали за борги.");
+                news.Add(Loc.T("news.broke"));
             }
 
+            PlanEvent();
             counter.Present(null);
         }
 
@@ -104,9 +134,21 @@ namespace Pecunia.Core
             heroesBack = false;
             news.Clear();
             Outcomes.Clear();
+            AdvanceEvent();
             IsEvening = false;
             counter.Journal.Day = Day;
             CallCustomer();
+        }
+
+        bool IsReturning(HeroInstance hero)
+        {
+            foreach (Expedition other in returning)
+            {
+                if (other.hero == hero)
+                    return true;
+            }
+
+            return false;
         }
 
         void BringHeroesBack()
@@ -115,7 +157,7 @@ namespace Pecunia.Core
             foreach (Expedition trip in counter.Departed)
             {
                 Resolve(trip);
-                if (trip.hero.alive)
+                if (trip.hero.alive && !IsReturning(trip.hero))
                     returning.Enqueue(trip);
             }
 
@@ -133,10 +175,14 @@ namespace Pecunia.Core
 
         void Resolve(Expedition trip)
         {
+            // Той самий герой міг купити двічі; загиблий удруге в похід не йде.
+            if (!trip.hero.alive)
+                return;
+
             HeroTypeDef type = heroes != null ? heroes.Find(trip.hero.typeId) : null;
             ItemDef def = items != null ? items.Find(trip.item.defId) : null;
-            string item = !string.IsNullOrEmpty(trip.item.fancyName) ? "«" + trip.item.fancyName + "»"
-                : def != null ? "«" + def.displayName + "»" : "твоя покупка";
+            string item = !string.IsNullOrEmpty(trip.item.fancyName) ? Loc.T(trip.item.fancyName)
+                : def != null ? Loc.Or("item." + def.id, def.displayName) : Loc.T("something");
             bool survived = rng.NextFloat() < SurvivalChance(type, trip.item.truePower);
             bool junk = trip.item.condition < 40 || Appraisal.IsFake(trip.item);
 
@@ -144,22 +190,13 @@ namespace Pecunia.Core
             if (!survived && type != null)
                 Threat = Mathf.Min(100, Threat + type.deathThreat);
 
-            string text;
-            if (survived)
-                text = junk
-                    ? " дивом повернувся, хоча " + item + " розвалилося на пів дорозі."
-                    : " повернувся живим. У сумці було " + item + ".";
-            else
-                text = junk
-                    ? " загинув. Кажуть, першим тріснуло " + item + "."
-                    : " загинув у поході. Навіть " + item + " не допомогло.";
-
-            news.Add(trip.hero.name + text);
+            string kind = !survived ? (junk ? "junk" : "died") : (junk ? "survived" : "win");
+            news.Add(Loc.T("news." + kind, trip.hero.name, item));
             Outcomes.Add(new ChatEvent
             {
-                kind = !survived ? (junk ? "junk" : "died") : (junk ? "survived" : "win"),
+                kind = kind,
                 hero = trip.hero.name,
-                item = item.Trim('«', '»')
+                item = item
             });
         }
     }

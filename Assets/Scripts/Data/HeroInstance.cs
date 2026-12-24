@@ -11,5 +11,6 @@ namespace Pecunia.Data
         public int money;
         public int trust;
         public bool alive = true;
+        public int look;
     }
 }
