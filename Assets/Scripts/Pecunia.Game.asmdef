@@ -2,6 +2,7 @@
     "name": "Pecunia.Game",
     "rootNamespace": "Pecunia",
     "references": [
+        "Unity.TextMeshPro",
         "UnityEngine.UI",
         "Unity.InputSystem"
     ],

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Pecunia.Core;
 using Pecunia.Data;
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
@@ -23,28 +24,28 @@ namespace Pecunia.UI
         DayCycle day;
         GameObject tavern;
         RectTransform chatRoot;
-        Text tavernButtonLabel;
+        TextMeshProUGUI tavernButtonLabel;
         readonly Queue<string> chatQueue = new Queue<string>();
         float chatDelay;
-        Text nextLabel;
+        TextMeshProUGUI nextLabel;
 
         Counter counter;
-        Font font;
+        ScrollRect chatScroll;
         RectTransform stockRoot;
         RectTransform visitRoot;
-        Text moneyLabel;
-        Text eventLabel;
-        Text statusLabel;
+        TextMeshProUGUI moneyLabel;
+        TextMeshProUGUI eventLabel;
+        TextMeshProUGUI statusLabel;
         bool inspecting;
         Slider offerSlider;
-        Text offerLabel;
+        TextMeshProUGUI offerLabel;
         CustomerVisit offeredTo;
         string offeredUid;
         string slotUid;
         CustomerVisit slotVisit;
         RectTransform slot;
-        Text slotLabel;
-        Text offerButtonLabel;
+        TextMeshProUGUI slotLabel;
+        TextMeshProUGUI offerButtonLabel;
 
         Sprite[] bodies = new Sprite[0];
         Sprite[] heads = new Sprite[0];
@@ -54,7 +55,6 @@ namespace Pecunia.UI
             TextAsset texts = Resources.Load<TextAsset>("Localization/" + language);
             Loc.Load(texts != null ? texts.text : string.Empty);
             CreateGame();
-            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             EnsureEventSystem();
             bodies = Resources.LoadAll<Sprite>("Avatars/Bodies");
             heads = Resources.LoadAll<Sprite>("Avatars/Heads");
@@ -421,7 +421,7 @@ namespace Pecunia.UI
             Place(statusLabel.rectTransform, 40f, -78f, 1200f, 36f);
 
             CreateText(Loc.T("title.stock"), panel, 30, TextAnchor.UpperLeft);
-            var stockTitle = panel.GetChild(panel.childCount - 1).GetComponent<Text>();
+            var stockTitle = panel.GetChild(panel.childCount - 1).GetComponent<TextMeshProUGUI>();
             Place(stockTitle.rectTransform, 40f, -130f, 800f, 40f);
 
             stockRoot = CreateRect("Stock", panel);
@@ -455,10 +455,10 @@ namespace Pecunia.UI
             offerLabel = CreateText("", panel, 28, TextAnchor.MiddleLeft);
             PlaceBottom(offerLabel.rectTransform, 780f, 116f, 360f, 64f);
             MakeButton(panel, Loc.T("btn.offer"), new Vector2(1180f, 116f), Offer);
-            offerButtonLabel = panel.GetChild(panel.childCount - 1).GetComponentInChildren<Text>();
+            offerButtonLabel = panel.GetChild(panel.childCount - 1).GetComponentInChildren<TextMeshProUGUI>();
 
             MakeButton(panel, Loc.T("btn.next"), new Vector2(40f, 36f), NextCustomer);
-            nextLabel = panel.GetChild(panel.childCount - 1).GetComponentInChildren<Text>();
+            nextLabel = panel.GetChild(panel.childCount - 1).GetComponentInChildren<TextMeshProUGUI>();
             MakeButton(panel, Loc.T("btn.buy"), new Vector2(420f, 36f), Accept);
             MakeButton(panel, Loc.T("btn.loupe"), new Vector2(800f, 36f), ToggleInspect);
             MakeButton(panel, Loc.T("btn.expose"), new Vector2(1180f, 36f), Expose);
@@ -495,14 +495,24 @@ namespace Pecunia.UI
             box.gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.65f);
             box.gameObject.AddComponent<RectMask2D>();
             chatRoot = CreateRect("Lines", box);
-            Stretch(chatRoot);
-            chatRoot.offsetMin = new Vector2(20f, 16f);
-            chatRoot.offsetMax = new Vector2(-20f, -16f);
+            chatRoot.anchorMin = Vector2.zero;
+            chatRoot.anchorMax = new Vector2(1f, 0f);
+            chatRoot.pivot = new Vector2(0.5f, 0f);
+            chatRoot.sizeDelta = Vector2.zero;
             AddList(chatRoot);
-            chatRoot.GetComponent<VerticalLayoutGroup>().childAlignment = TextAnchor.LowerLeft;
+            var list = chatRoot.GetComponent<VerticalLayoutGroup>();
+            list.padding = new RectOffset(20, 20, 16, 16);
+            chatRoot.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            chatScroll = box.gameObject.AddComponent<ScrollRect>();
+            chatScroll.viewport = box;
+            chatScroll.content = chatRoot;
+            chatScroll.horizontal = false;
+            chatScroll.movementType = ScrollRect.MovementType.Clamped;
+            chatScroll.scrollSensitivity = 30f;
 
             MakeButton(root, Loc.T("btn.newday"), new Vector2(40f, 40f), NextCustomer);
-            tavernButtonLabel = root.GetChild(root.childCount - 1).GetComponentInChildren<Text>();
+            tavernButtonLabel = root.GetChild(root.childCount - 1).GetComponentInChildren<TextMeshProUGUI>();
             tavern.SetActive(false);
         }
 
@@ -557,11 +567,16 @@ namespace Pecunia.UI
             if (chatDelay > 0f)
                 return;
 
+            // Якщо гравець гортає старе, чат його не смикає вниз.
+            bool atBottom = chatRoot.rect.height <= ((RectTransform)chatScroll.transform).rect.height
+                || chatScroll.verticalNormalizedPosition <= 0.02f;
             AddLine(chatRoot, chatQueue.Dequeue());
+            if (atBottom)
+            {
+                Canvas.ForceUpdateCanvases();
+                chatScroll.verticalNormalizedPosition = 0f;
+            }
             chatDelay = UnityEngine.Random.Range(1f, 3f);
-            // Старі повідомлення їдуть за верхній край і видаляються.
-            if (chatRoot.childCount > 30)
-                Destroy(chatRoot.GetChild(0).gameObject);
         }
 
         Slider MakeSlider(Transform parent, Vector2 position)
@@ -670,17 +685,17 @@ namespace Pecunia.UI
                 Destroy(root.GetChild(i).gameObject);
         }
 
-        Text CreateText(string value, Transform parent, int size, TextAnchor anchor)
+        TextMeshProUGUI CreateText(string value, Transform parent, int size, TextAnchor anchor)
         {
-            var textObject = new GameObject("Text", typeof(RectTransform), typeof(Text));
+            var textObject = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
             textObject.transform.SetParent(parent, false);
-            var text = textObject.GetComponent<Text>();
-            text.font = font;
+            var text = textObject.GetComponent<TextMeshProUGUI>();
             text.fontSize = size;
-            text.alignment = anchor;
+            text.alignment = anchor == TextAnchor.UpperLeft ? TextAlignmentOptions.TopLeft
+                : anchor == TextAnchor.UpperRight ? TextAlignmentOptions.TopRight
+                : anchor == TextAnchor.MiddleLeft ? TextAlignmentOptions.Left
+                : TextAlignmentOptions.Center;
             text.color = new Color(0.95f, 0.9f, 0.8f, 1f);
-            text.horizontalOverflow = HorizontalWrapMode.Wrap;
-            text.verticalOverflow = VerticalWrapMode.Overflow;
             text.text = value;
             return text;
         }
