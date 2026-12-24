@@ -22,6 +22,6 @@ MonoBehaviour:
   - weapon
   - steel
   - gold
-  sprite: {fileID: 0}
+  sprite: {fileID: -1218736642286713944, guid: 724962b2056d88340a703148b7f0a12c, type: 3}
   effect: {fileID: 0}
   latentTrait: 

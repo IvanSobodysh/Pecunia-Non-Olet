@@ -21,6 +21,6 @@ MonoBehaviour:
   tags:
   - weapon
   - magic
-  sprite: {fileID: 0}
+  sprite: {fileID: 6982578335884531935, guid: 39c7ee18926ce8c4eb3a78f77ba0d57b, type: 3}
   effect: {fileID: 0}
   latentTrait: 

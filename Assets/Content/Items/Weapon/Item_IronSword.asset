@@ -22,6 +22,6 @@ MonoBehaviour:
   tags:
   - weapon
   - iron
-  sprite: {fileID: 0}
+  sprite: {fileID: -461167791683113882, guid: fbd4e854f75027246830bb5eb3df02b6, type: 3}
   effect: {fileID: 0}
   latentTrait: 

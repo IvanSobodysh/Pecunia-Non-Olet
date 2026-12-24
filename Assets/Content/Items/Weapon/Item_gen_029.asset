@@ -13,13 +13,14 @@ MonoBehaviour:
   m_Name: Item_gen_029
   m_EditorClassIdentifier: Pecunia.Game::Pecunia.Data.ItemDef
   id: gen_029
-  displayName: "\u041f\u043e\u0441\u043e\u0445 \u0410\u0440\u0445\u0456\u043c\u0430\u0433\u0430 \u043d\u0430 \u043f\u0435\u043d\u0441\u0456\u0457"
+  displayName: "\u041F\u043E\u0441\u043E\u0445 \u0410\u0440\u0445\u0456\u043C\u0430\u0433\u0430
+    \u043D\u0430 \u043F\u0435\u043D\u0441\u0456\u0457"
   category: 0
   rarity: 4
   basePrice: 73
   power: 32
   tags:
   - weapon
-  sprite: {fileID: 0}
+  sprite: {fileID: -2902678908412805773, guid: 7746a4f32db812042b12ce2e6fd82a43, type: 3}
   effect: {fileID: 0}
   latentTrait: 
