@@ -214,7 +214,9 @@ namespace Pecunia.Core
                 intent = DealIntent.Request,
                 wantCategory = want,
                 wantRarity = inStock != null && inStock.rarity < type.minRarityWanted ? inStock.rarity : type.minRarityWanted,
-                patienceLeft = Mathf.Max(1, Mathf.RoundToInt(type.patience * 3f))
+                patience = Mathf.Max(5f, type.waitSeconds),
+                patienceMax = Mathf.Max(5f, type.waitSeconds),
+                wantDefId = Specific(want) ? PickWanted(want, inStock, null) : null
             };
         }
 
@@ -260,6 +262,54 @@ namespace Pecunia.Core
                 if (def != null)
                     visit.bag.Add(ItemFactory.Create(def, Condition(rng.NextInt(30, 101)), 0));
             }
+
+            // Герой сам викладає на поличку те, що хоче продати.
+            visit.shelf.Clear();
+            if (visit.intent != DealIntent.Sell || visit.item == null)
+                return;
+
+            visit.shelf.Add(visit.item);
+            int extra = rng.NextInt(0, 3);
+            for (int i = 1; i < visit.bag.Count && extra > 0; i++, extra--)
+                visit.shelf.Add(visit.bag[i]);
+        }
+
+        // Зілля, матеріали й мотлох просять конкретні, спорядження будь-яке з категорії.
+        static bool Specific(ItemCategory category)
+        {
+            return category == ItemCategory.Material || category == ItemCategory.Consumable
+                || category == ItemCategory.Junk;
+        }
+
+        string PickWanted(ItemCategory category, ItemDef preferred, string except)
+        {
+            if (preferred != null && preferred.id != except && rng.NextFloat() < 0.75f)
+                return preferred.id;
+
+            var pool = new List<ItemDef>();
+            foreach (ItemDef def in items.items)
+            {
+                if (def != null && def.category == category && def.id != except)
+                    pool.Add(def);
+            }
+
+            ItemDef picked = pool.Count > 0 ? PickWeighted(pool) : null;
+            return picked != null ? picked.id : null;
+        }
+
+        public bool AskForOther(CustomerVisit visit)
+        {
+            string other = PickWanted(visit.wantCategory, null, visit.wantDefId);
+            if (other == null)
+                return false;
+
+            visit.wantDefId = other;
+            return true;
+        }
+
+        public ItemDef Find(string id)
+        {
+            return items.Find(id);
         }
 
         static bool Carries(string hero, ItemCategory category)
@@ -363,7 +413,7 @@ namespace Pecunia.Core
         static CustomerVisit Haggle(HeroTypeDef type, CustomerVisit visit)
         {
             float margin = Mathf.Lerp(0.35f, 0.08f, type.priceKnowledge);
-            visit.patienceLeft = Mathf.Max(1, Mathf.RoundToInt(type.patience * 3f));
+            visit.patience = visit.patienceMax = Mathf.Max(5f, type.waitSeconds);
 
             if (visit.intent == DealIntent.Sell)
             {

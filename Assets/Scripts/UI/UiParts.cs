@@ -45,9 +45,54 @@ namespace Pecunia.UI
             return box;
         }
 
+        public static GameObject CreateBust()
+        {
+            var bust = new GameObject("Bust", typeof(RectTransform), typeof(Image));
+            var rect = (RectTransform)bust.transform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.one;
+            rect.anchoredPosition = new Vector2(-24f, -14f);
+            rect.sizeDelta = new Vector2(130f, 130f);
+            bust.GetComponent<Image>().color = new Color(0.85f, 0.66f, 0.2f, 1f);
+            var mask = Child(bust.transform, "Mask", typeof(Image));
+            mask.GetComponent<Image>().color = new Color(0.2f, 0.16f, 0.12f, 1f);
+            mask.AddComponent<Mask>();
+            Child(mask.transform, "Head", typeof(RectTransform));
+            var letter = Child(mask.transform, "Letter", typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
+            letter.fontSize = 56;
+            letter.alignment = TextAlignmentOptions.Center;
+            return bust;
+        }
+
+        static Sprite circle;
+
+        // Кружок малюється кодом, доки немає власної рамки.
+        public static Sprite Circle()
+        {
+            if (circle != null)
+                return circle;
+
+            const int size = 128;
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            float radius = size / 2f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float distance = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(radius, radius));
+                    texture.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01(radius - distance)));
+                }
+            }
+
+            texture.Apply();
+            circle = Sprite.Create(texture, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f));
+            return circle;
+        }
+
         static GameObject Child(Transform parent, string name, Type component)
         {
-            var child = new GameObject(name, typeof(RectTransform), component);
+            var child = component == typeof(RectTransform)
+                ? new GameObject(name, typeof(RectTransform))
+                : new GameObject(name, typeof(RectTransform), component);
             child.transform.SetParent(parent, false);
             var rect = (RectTransform)child.transform;
             rect.anchorMin = Vector2.zero;

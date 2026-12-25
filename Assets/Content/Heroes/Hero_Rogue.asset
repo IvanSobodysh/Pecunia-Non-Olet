@@ -29,6 +29,7 @@ MonoBehaviour:
   inspectionNervePerSecond: 34
   deathThreat: 0
   basePower: 14
+  waitSeconds: 20
   namePool:
   - Nai6ator
   - default5819

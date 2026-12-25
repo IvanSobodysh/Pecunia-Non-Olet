@@ -110,8 +110,7 @@ namespace Pecunia.Core
             }
 
             bool insult = heroSells ? offer < visit.limit * 0.5f : offer > visit.limit * 1.5f;
-            visit.patienceLeft -= insult ? 2 : 1;
-            if (visit.patienceLeft <= 0)
+            if (Patience.Hurt(visit, insult ? Patience.Insult : Patience.BadOffer))
             {
                 visit.fled = true;
                 Journal.Record("leave", visit, 0);
@@ -171,8 +170,7 @@ namespace Pecunia.Core
 
             if (ask > limit)
             {
-                visit.patienceLeft -= ask > limit * 1.5f ? 2 : 1;
-                if (visit.patienceLeft <= 0 || limit <= 0)
+                if (Patience.Hurt(visit, ask > limit * 1.5f ? Patience.Insult : Patience.BadOffer) || limit <= 0)
                     return Leave("leave", SaleResult.Left);
 
                 visit.price = limit;
@@ -212,8 +210,7 @@ namespace Pecunia.Core
             int step = Mathf.Min(visit.revealedFacts, Appraisal.Steps);
             if (def == null || !Appraisal.HasEvidence(visit.item, step))
             {
-                visit.patienceLeft -= 2;
-                if (visit.patienceLeft <= 0)
+                if (Patience.Hurt(visit, Patience.FalseAccusation))
                 {
                     Leave("leave", SaleResult.Left);
                     return OfferResult.Left;
@@ -291,8 +288,9 @@ namespace Pecunia.Core
                 if (visit.revealedFacts < ItemFacts.Count)
                     visit.revealedFacts++;
                 visit.nervousness = Mathf.Min(100f, visit.nervousness + nerve);
+                bool outOfPatience = Patience.Hurt(visit, nerve / 100f);
                 changed = true;
-                if (visit.nervousness >= 100f)
+                if (visit.nervousness >= 100f || outOfPatience)
                 {
                     visit.fled = true;
                     Journal.Record("flee", visit, 0);

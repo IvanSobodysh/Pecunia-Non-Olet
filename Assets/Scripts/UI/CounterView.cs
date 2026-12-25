@@ -27,7 +27,6 @@ namespace Pecunia.UI
         TextMeshProUGUI tavernButtonLabel;
         readonly Queue<string> chatQueue = new Queue<string>();
         float chatDelay;
-        TextMeshProUGUI nextLabel;
 
         Counter counter;
         ScrollRect chatScroll;
@@ -45,6 +44,10 @@ namespace Pecunia.UI
         {
             TextAsset texts = Resources.Load<TextAsset>("Localization/" + language);
             Loc.Load(texts != null ? texts.text : string.Empty);
+            Patience.BadOffer = badOfferPenalty;
+            Patience.Insult = insultPenalty;
+            Patience.FalseAccusation = accusationPenalty;
+            Patience.NoStock = noStockPenalty;
             CreateGame();
             EnsureEventSystem();
             bodies = Resources.LoadAll<Sprite>("Avatars/Bodies");
@@ -77,8 +80,7 @@ namespace Pecunia.UI
         void Update()
         {
             TickChat();
-            if (inspecting)
-                counter.TickInspection(Time.deltaTime);
+            TickCustomer();
         }
 
         void Rebuild()
@@ -88,11 +90,6 @@ namespace Pecunia.UI
                 moneyLabel.text = Loc.T("header", day.Day, PhaseName(day.Phase), counter.Money, day.Served, day.CustomersToday, day.Rent);
                 eventLabel.text = day.Current != null ? Loc.T("news.event", Loc.T("event." + day.Current.id)) : "";
             }
-
-            if (nextLabel != null)
-                nextLabel.text = day.GameOver ? Loc.T("btn.restart")
-                    : day.IsEvening ? Loc.T("btn.newday")
-                    : day.CanCallCustomer ? Loc.T("btn.next") : Loc.T("btn.close");
 
             CustomerVisit visit = counter.Visit;
             if (visit == null || visit.fled)
@@ -189,7 +186,7 @@ namespace Pecunia.UI
             Place(moneyLabel.rectTransform, 40f, -24f, 1600f, 48f);
 
             eventLabel = CreateText("", panel, 22, TextAnchor.UpperRight);
-            Place(eventLabel.rectTransform, 1100f, -78f, 780f, 50f);
+            Place(eventLabel.rectTransform, 1000f, -78f, 740f, 50f);
 
             statusLabel = CreateText("", panel, 24, TextAnchor.UpperLeft);
             Place(statusLabel.rectTransform, 40f, -78f, 1200f, 36f);
@@ -197,12 +194,13 @@ namespace Pecunia.UI
             BuildTrade(panel);
 
             MakeButton(panel, Loc.T("btn.next"), new Vector2(40f, 36f), NextCustomer);
-            nextLabel = panel.GetChild(panel.childCount - 1).GetComponentInChildren<TextMeshProUGUI>();
             MakeButton(panel, Loc.T("btn.loupe"), new Vector2(800f, 36f), ToggleInspect);
             MakeButton(panel, Loc.T("btn.expose"), new Vector2(1180f, 36f), Expose);
+            MakeButton(panel, Loc.T("btn.nostock"), new Vector2(420f, 36f), NoStock);
             BuildTavern(canvasObject.transform);
             if (debugTools)
                 MakeButton(panel, Loc.T("btn.debug"), new Vector2(1540f, 36f), () => counter.AddRandomStock());
+            BuildBanner(canvasObject.transform);
         }
 
         static bool MakeBackground(Transform parent, string path)
@@ -355,26 +353,26 @@ namespace Pecunia.UI
 
         void NextCustomer()
         {
-            inspecting = false;
-            statusLabel.text = "";
-            if (tavern != null)
-                tavern.SetActive(false);
+            if (banner.activeSelf)
+                return;
 
-            if (day.GameOver)
+            if (day.IsEvening)
             {
-                priceKey = null;
-                CreateGame();
-                day.CallCustomer();
+                tavern.SetActive(false);
+                statusLabel.text = "";
+                if (day.GameOver)
+                {
+                    priceKey = null;
+                    CreateGame();
+                    day.CallCustomer();
+                }
+                else
+                    day.StartNextDay();
             }
-            else if (day.IsEvening)
-                day.StartNextDay();
-            else if (day.CanCallCustomer)
-                day.CallCustomer();
+            else if (counter.Visit != null && !counter.Visit.fled && !counter.Visit.served)
+                ShowBanner("banner.cancel");
             else
-            {
-                day.EndDay();
-                OpenTavern();
-            }
+                Advance();
         }
 
         void MakeButton(Transform parent, string label, Vector2 position, UnityEngine.Events.UnityAction action)

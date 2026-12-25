@@ -29,6 +29,7 @@ MonoBehaviour:
   inspectionNervePerSecond: 7
   deathThreat: 20
   basePower: 22
+  waitSeconds: 60
   namePool:
   - Magozavr
   - _sssDONsss_

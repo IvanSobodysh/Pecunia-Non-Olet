@@ -34,6 +34,11 @@ namespace Pecunia.Core
         public ItemRarity wantRarity;
         public bool exposed;
         public bool served;
+        public float patience = 30f;
+        public float patienceMax = 30f;
+        public bool asked;
+        public string wantDefId;
+        public System.Collections.Generic.List<ItemInstance> shelf = new System.Collections.Generic.List<ItemInstance>();
         public int counterTotal;
         public System.Collections.Generic.List<ItemInstance> bag = new System.Collections.Generic.List<ItemInstance>();
         public string greeting;
@@ -48,6 +53,5 @@ namespace Pecunia.Core
         public float secondRemainder;
         public bool fled;
         public int limit;
-        public int patienceLeft;
     }
 }

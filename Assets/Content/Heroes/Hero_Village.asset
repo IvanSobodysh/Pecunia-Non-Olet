@@ -29,6 +29,7 @@ MonoBehaviour:
   inspectionNervePerSecond: 10
   deathThreat: 0
   basePower: 8
+  waitSeconds: 50
   namePool:
   - SEREGA_
   - =VECTOR=

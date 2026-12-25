@@ -18,7 +18,16 @@ namespace Pecunia.UI
         RectTransform stockRoot, basketRoot, heroRoot, tooltip;
         TextMeshProUGUI infoLabel, totalLabel, heroTitle;
         string priceKey;
-        RectTransform avatar;
+        RectTransform avatar, patienceFill, bustHead;
+        TextMeshProUGUI bustLetter, bannerText;
+        GameObject bust, banner;
+        float bannerTimer;
+        [SerializeField] float resultSeconds = 2.5f;
+        [Header("Штрафи терпіння (частка шкали)")]
+        [SerializeField, Range(0f, 1f)] float badOfferPenalty = 0.34f;
+        [SerializeField, Range(0f, 1f)] float insultPenalty = 0.67f;
+        [SerializeField, Range(0f, 1f)] float accusationPenalty = 0.5f;
+        [SerializeField, Range(0f, 1f)] float noStockPenalty = 0.25f;
 
         void BuildTrade(Transform panel)
         {
@@ -44,11 +53,125 @@ namespace Pecunia.UI
             avatar = CreateRect("Avatar", panel);
             Place(avatar, 1320f, -850f, 200f, 200f);
 
+            var bar = CreateRect("Patience", panel);
+            Place(bar, 675f, -162f, 570f, 10f);
+            bar.gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.6f);
+            patienceFill = CreateRect("Fill", bar);
+            Stretch(patienceFill);
+            patienceFill.gameObject.AddComponent<Image>();
+
+            GameObject bustPrefab = Resources.Load<GameObject>("UI/Bust");
+            bust = bustPrefab != null ? Instantiate(bustPrefab) : UiParts.CreateBust();
+            bust.transform.SetParent(panel, false);
+            Image frame = bust.GetComponent<Image>();
+            Image mask = bust.transform.Find("Mask").GetComponent<Image>();
+            if (frame.sprite == null)
+                frame.sprite = UiParts.Circle();
+            if (mask.sprite == null)
+                mask.sprite = UiParts.Circle();
+            bustHead = (RectTransform)mask.transform.Find("Head");
+            bustLetter = mask.transform.Find("Letter").GetComponent<TextMeshProUGUI>();
+
             GameObject prefab = Resources.Load<GameObject>("UI/Tooltip");
             GameObject tip = prefab != null ? Instantiate(prefab) : UiParts.CreateTooltip();
             tooltip = (RectTransform)tip.transform;
             tooltip.SetParent(panel.parent, false);
             tip.SetActive(false);
+        }
+
+        // Напис про результат угоди: перекриває екран і не пропускає кліки.
+        void BuildBanner(Transform canvas)
+        {
+            var root = CreateRect("Banner", canvas);
+            Stretch(root);
+            root.gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.35f);
+            bannerText = CreateText("", root, 80, TextAnchor.MiddleCenter);
+            Stretch(bannerText.rectTransform);
+            bannerText.fontStyle = FontStyles.Bold;
+            banner = root.gameObject;
+            banner.SetActive(false);
+        }
+
+        void ShowBanner(string key)
+        {
+            inspecting = false;
+            tooltip.gameObject.SetActive(false);
+            bannerText.text = Loc.T(key);
+            bannerTimer = resultSeconds;
+            banner.SetActive(true);
+            banner.transform.SetAsLastSibling();
+        }
+
+        void TickCustomer()
+        {
+            if (day.IsEvening)
+                return;
+
+            if (banner.activeSelf)
+            {
+                bannerTimer -= Time.deltaTime;
+                if (bannerTimer <= 0f)
+                {
+                    banner.SetActive(false);
+                    Advance();
+                }
+
+                return;
+            }
+
+            CustomerVisit visit = counter.Visit;
+            if (visit != null && (visit.fled || visit.served))
+            {
+                ShowBanner(visit.served ? "banner.done" : "banner.fail");
+                return;
+            }
+
+            // Поки вікно гри не в фокусі, клієнт чекає.
+            if (Application.isFocused)
+            {
+                counter.TickPatience(Time.deltaTime);
+                if (inspecting)
+                    counter.TickInspection(Time.deltaTime);
+            }
+
+            float share = visit != null ? Mathf.Clamp01(visit.patience / visit.patienceMax) : 0f;
+            patienceFill.anchorMax = new Vector2(share, 1f);
+            patienceFill.GetComponent<Image>().color = Color.Lerp(new Color(0.85f, 0.2f, 0.15f), new Color(0.3f, 0.75f, 0.3f), share);
+        }
+
+        void Advance()
+        {
+            inspecting = false;
+            statusLabel.text = "";
+            if (day.CanCallCustomer)
+                day.CallCustomer();
+            else
+            {
+                day.EndDay();
+                OpenTavern();
+            }
+        }
+
+        void NoStock()
+        {
+            if (counter.Visit == null || counter.Visit.intent != DealIntent.Request)
+                return;
+
+            basket.Clear();
+            if (counter.SayNoStock())
+                statusLabel.text = Loc.T(string.IsNullOrEmpty(counter.Visit.wantDefId) ? "nostock.wait" : "nostock.other");
+            Rebuild();
+        }
+
+        void ShowBust(CustomerVisit visit)
+        {
+            bust.SetActive(visit != null);
+            Clear(bustHead);
+            if (visit == null)
+                return;
+
+            AddLayer(bustHead, heads, visit.hero.look / 997);
+            bustLetter.text = heads.Length == 0 ? visit.hero.name.Substring(0, 1).ToUpper() : "";
         }
 
         TextMeshProUGUI Title(Transform panel, string value, float x)
@@ -85,7 +208,16 @@ namespace Pecunia.UI
             }
 
             bool here = visit != null && !visit.fled;
-            basket.RemoveAll(item => !here || (selling ? !Contains(counter.Stock.Items, item) : !visit.bag.Contains(item)));
+            bool request = here && visit.intent == DealIntent.Request;
+            selling = request;
+            if (here && !request)
+            {
+                // Поличку продавця заповнює сам герой.
+                basket.Clear();
+                basket.AddRange(visit.shelf.FindAll(item => visit.bag.Contains(item)));
+            }
+            else
+                basket.RemoveAll(item => !here || !Contains(counter.Stock.Items, item));
             heroTitle.text = here ? visit.hero.name : Loc.T("title.customer");
 
             var mine = new List<ItemInstance>();
@@ -96,9 +228,17 @@ namespace Pecunia.UI
             }
 
             var theirs = here ? visit.bag.FindAll(item => !basket.Contains(item)) : new List<ItemInstance>();
-            Fill(stockRoot, mine, Cells, item => Put(item, true));
-            Fill(heroRoot, theirs, Cells, item => Put(item, false));
-            Fill(basketRoot, basket, BasketCells, item => { basket.Remove(item); Changed(); });
+            System.Action<ItemInstance> put = null, take = null;
+            if (request)
+            {
+                put = Put;
+                take = item => { basket.Remove(item); Changed(); };
+            }
+
+            Fill(stockRoot, mine, Cells, put);
+            Fill(heroRoot, theirs, Cells, null);
+            Fill(basketRoot, basket, BasketCells, take);
+            ShowBust(here ? visit : null);
             infoLabel.text = Info(visit);
             Clear(avatar);
             if (here)
@@ -132,14 +272,8 @@ namespace Pecunia.UI
             return false;
         }
 
-        // Кошик або на купівлю, або на продаж: бартеру немає.
-        void Put(ItemInstance item, bool fromStock)
+        void Put(ItemInstance item)
         {
-            if (day.IsEvening || counter.Visit == null || counter.Visit.fled)
-                return;
-            if (selling != fromStock)
-                basket.Clear();
-            selling = fromStock;
             if (basket.Count < BasketCells && !basket.Contains(item))
                 basket.Add(item);
             Changed();
@@ -179,9 +313,12 @@ namespace Pecunia.UI
                 label.text = icon.enabled ? "" : ItemName(item);
                 label.overflowMode = TextOverflowModes.Ellipsis;
 
-                var drag = slot.AddComponent<DragItem>();
-                drag.slot = root == basketRoot ? root : basketRoot;
-                drag.picked = () => click(item);
+                if (click != null)
+                {
+                    var drag = slot.AddComponent<DragItem>();
+                    drag.slot = basketRoot;
+                    drag.picked = () => click(item);
+                }
                 var hover = slot.AddComponent<SlotHover>();
                 hover.enter = position => ShowTip(item, position);
                 hover.exit = () => tooltip.gameObject.SetActive(false);
@@ -234,7 +371,12 @@ namespace Pecunia.UI
 
             string who = visit.hero.name + " (" + HeroTitle(visit.hero.typeId) + ")";
             if (visit.intent == DealIntent.Request)
-                return Loc.T("visit.want", who, Want(visit));
+            {
+                ItemDef wanted = string.IsNullOrEmpty(visit.wantDefId) ? null : catalog.Find(visit.wantDefId);
+                return wanted != null
+                    ? Loc.T("visit.wantitem", who, Loc.Or("item." + wanted.id, wanted.displayName))
+                    : Loc.T("visit.want", who, Want(visit));
+            }
 
             string text = string.IsNullOrEmpty(visit.greeting) ? "" : "«" + visit.greeting + "»\n";
             if (!visit.bag.Contains(visit.item))
@@ -243,7 +385,6 @@ namespace Pecunia.UI
             int step = Mathf.Min(visit.revealedFacts, Appraisal.Steps);
             text += Loc.T("visit.sells", who, ItemName(visit.item), visit.price)
                 + "\n" + Loc.T("visit.looks", visit.item.apparentPower, visit.claimedCondition)
-                + "\n" + Loc.T("visit.nerves", Mathf.RoundToInt(visit.nervousness))
                 + "\n" + (step == 0 ? Loc.T("visit.nothing") : Loc.T("visit.under", PowerText(visit.item, step)));
             return Appraisal.HasEvidence(visit.item, step) ? text + "\n" + Loc.T("visit.suspicious") : text;
         }

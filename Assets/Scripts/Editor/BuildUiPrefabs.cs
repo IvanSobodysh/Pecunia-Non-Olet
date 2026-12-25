@@ -13,6 +13,7 @@ namespace Pecunia.EditorTools
             Directory.CreateDirectory("Assets/Content/Resources/UI");
             Save(UiParts.CreateSlot());
             Save(UiParts.CreateTooltip());
+            Save(UiParts.CreateBust());
             AssetDatabase.Refresh();
         }
 

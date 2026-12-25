@@ -25,6 +25,8 @@ namespace Pecunia.Data
         public int deathThreat;
         [Tooltip("Власна сила героя в поході, без урахування речей.")]
         public float basePower = 10f;
+        [Tooltip("Скільки секунд герой чекає, поки ти думаєш.")]
+        public float waitSeconds = 30f;
         public string[] namePool = System.Array.Empty<string>();
     }
 }

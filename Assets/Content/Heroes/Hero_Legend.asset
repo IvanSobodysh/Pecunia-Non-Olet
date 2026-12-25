@@ -29,6 +29,7 @@ MonoBehaviour:
   inspectionNervePerSecond: 9
   deathThreat: 100
   basePower: 45
+  waitSeconds: 40
   namePool:
   - mi$ter_killer
   - LEGENDA_

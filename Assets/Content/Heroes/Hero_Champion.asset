@@ -29,6 +29,7 @@ MonoBehaviour:
   inspectionNervePerSecond: 12
   deathThreat: 10
   basePower: 25
+  waitSeconds: 30
   namePool:
   - Paladin228
   - -=DED=-

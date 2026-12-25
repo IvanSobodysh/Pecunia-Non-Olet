@@ -38,7 +38,7 @@ namespace Pecunia.Core
         public OfferResult BuyBasket(IReadOnlyList<ItemInstance> basket, int offer)
         {
             CustomerVisit visit = Visit;
-            if (visit == null || visit.fled || basket.Count == 0 || offer <= 0)
+            if (visit == null || visit.fled || visit.served || basket.Count == 0 || offer <= 0)
                 return OfferResult.Invalid;
             foreach (ItemInstance item in basket)
             {
@@ -60,8 +60,7 @@ namespace Pecunia.Core
 
             if (offer < Mathf.Min(limit, asked))
             {
-                visit.patienceLeft -= offer < limit * 0.5f ? 2 : 1;
-                if (visit.patienceLeft <= 0)
+                if (Patience.Hurt(visit, offer < limit * 0.5f ? Patience.Insult : Patience.BadOffer))
                 {
                     Walk(basket[0]);
                     return OfferResult.Left;
@@ -74,6 +73,7 @@ namespace Pecunia.Core
 
             int paid = Mathf.Min(offer, asked);
             Money -= paid;
+            visit.served = true;
             int left = paid;
             for (int i = 0; i < basket.Count; i++)
             {
@@ -119,7 +119,10 @@ namespace Pecunia.Core
             foreach (ItemInstance item in basket)
             {
                 ItemDef def = Def(item);
-                if (def == null || def.category != visit.wantCategory || def.rarity < visit.wantRarity)
+                bool fits = def != null && (string.IsNullOrEmpty(visit.wantDefId)
+                    ? def.category == visit.wantCategory && def.rarity >= visit.wantRarity
+                    : def.id == visit.wantDefId);
+                if (!fits)
                     return SaleResult.NotSuitable;
             }
 
@@ -147,8 +150,7 @@ namespace Pecunia.Core
 
             if (ask > limit)
             {
-                visit.patienceLeft -= ask > limit * 1.5f ? 2 : 1;
-                if (visit.patienceLeft <= 0 || limit <= 0)
+                if (Patience.Hurt(visit, ask > limit * 1.5f ? Patience.Insult : Patience.BadOffer) || limit <= 0)
                 {
                     Walk(basket[0]);
                     return SaleResult.Left;
