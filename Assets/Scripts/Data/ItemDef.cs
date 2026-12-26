@@ -12,6 +12,10 @@ namespace Pecunia.Data
         public ItemRarity rarity;
         public int basePrice;
         public int power;
+        [Range(1, 10)] public int level = 1;
+        [Tooltip("Базовий урон зброї, захист броні або бонус амулета.")]
+        public int baseStat;
+        [TextArea] public string description;
         public List<string> tags = new List<string>();
         public Sprite sprite;
         public EffectDef effect;

@@ -30,6 +30,9 @@ MonoBehaviour:
   deathThreat: 100
   basePower: 45
   waitSeconds: 40
+  levelMin: 7
+  levelMax: 10
+  minCondition: 60
   namePool:
   - mi$ter_killer
   - LEGENDA_

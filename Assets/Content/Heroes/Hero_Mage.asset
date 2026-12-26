@@ -30,6 +30,9 @@ MonoBehaviour:
   deathThreat: 20
   basePower: 22
   waitSeconds: 60
+  levelMin: 3
+  levelMax: 8
+  minCondition: 40
   namePool:
   - Magozavr
   - _sssDONsss_

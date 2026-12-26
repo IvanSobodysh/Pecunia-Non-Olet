@@ -7,7 +7,6 @@ namespace Pecunia.Core
     {
         public static ItemInstance Create(ItemDef def, int condition, int buyPrice)
         {
-            int power = Appraisal.HonestPower(def, condition);
             return new ItemInstance
             {
                 uid = System.Guid.NewGuid().ToString("N"),
@@ -16,9 +15,7 @@ namespace Pecunia.Core
                 upgrades = new System.Collections.Generic.List<string>(),
                 hiddenTrait = def != null ? def.latentTrait : string.Empty,
                 ownerHistory = new System.Collections.Generic.List<string>(),
-                buyPrice = Mathf.Max(0, buyPrice),
-                truePower = power,
-                apparentPower = power
+                buyPrice = Mathf.Max(0, buyPrice)
             };
         }
     }

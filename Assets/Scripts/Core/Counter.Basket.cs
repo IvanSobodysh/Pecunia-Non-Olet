@@ -23,8 +23,8 @@ namespace Pecunia.Core
 
             HeroTypeDef type = factory.FindHero(visit.hero.typeId);
             float news = activeEvent != null ? activeEvent.PriceFor(activeEvent.sellerPrice, def.category) : 1f;
-            return Mathf.Max(1, Mathf.RoundToInt(factory.PriceOf(def, item.condition) * news
-                * (type != null ? type.sellPriceMultiplier : 1f)));
+            return Mathf.Max(1, Mathf.RoundToInt(factory.PriceOf(def, item.condition, item.shownPlus) * news
+                * Mathf.Clamp(type != null ? type.sellPriceMultiplier : 1f, 0.6f, 1.3f)));
         }
 
         public int AskTotal(IReadOnlyList<ItemInstance> basket)
@@ -120,7 +120,8 @@ namespace Pecunia.Core
             {
                 ItemDef def = Def(item);
                 bool fits = def != null && (string.IsNullOrEmpty(visit.wantDefId)
-                    ? def.category == visit.wantCategory && def.rarity >= visit.wantRarity
+                    ? def.category == visit.wantCategory && (!Appraisal.IsGear(def)
+                        || (def.level >= visit.levelMin && def.level <= visit.levelMax && item.condition >= type.minCondition))
                     : def.id == visit.wantDefId);
                 if (!fits)
                     return SaleResult.NotSuitable;
@@ -143,10 +144,9 @@ namespace Pecunia.Core
                 }
             }
 
-            int limit = Mathf.RoundToInt(suggested * (1f + Mathf.Lerp(0.35f, 0.08f, type.priceKnowledge)));
-            limit = Mathf.Min(limit, visit.hero.money);
-            if (type.maxBuyPrice > 0)
-                limit = Mathf.Min(limit, type.maxBuyPrice);
+            // Охоче бере до ринкової з надбавкою, але не понад бюджет.
+            int limit = Mathf.RoundToInt(suggested * Mathf.Lerp(1.6f, 1.1f, type.priceKnowledge));
+            limit = Mathf.Min(limit, visit.budget > 0 ? visit.budget : visit.hero.money);
 
             if (ask > limit)
             {
@@ -191,6 +191,11 @@ namespace Pecunia.Core
             Changed?.Invoke();
         }
 
+        int PowerOf(ItemInstance item)
+        {
+            return Appraisal.Power(Def(item), item.condition, item.plus);
+        }
+
         // У похід іде найсильніша річ кожної категорії.
         void Equip(HeroInstance hero, IReadOnlyList<ItemInstance> basket)
         {
@@ -198,7 +203,7 @@ namespace Pecunia.Core
             foreach (ItemInstance item in basket)
             {
                 ItemDef def = Def(item);
-                if (Appraisal.IsGear(def) && (!best.TryGetValue(def.category, out ItemInstance old) || item.truePower > old.truePower))
+                if (Appraisal.IsGear(def) && (!best.TryGetValue(def.category, out ItemInstance old) || PowerOf(item) > PowerOf(old)))
                     best[def.category] = item;
             }
 
@@ -210,9 +215,9 @@ namespace Pecunia.Core
                     trip = new Expedition { hero = hero, item = item };
                     Departed.Add(trip);
                 }
-                else if (item.truePower > trip.item.truePower)
+                else if (PowerOf(item) > PowerOf(trip.item))
                     trip.item = item;
-                trip.power += item.truePower;
+                trip.power += PowerOf(item);
             }
         }
     }

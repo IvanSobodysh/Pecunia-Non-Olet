@@ -16,10 +16,13 @@ MonoBehaviour:
   displayName: "\u0428\u043e\u043b\u043e\u043c \u0413\u043b\u0443\u0445\u043e\u0457 \u041e\u0431\u043e\u0440\u043e\u043d\u0438"
   category: 1
   rarity: 3
-  basePrice: 46
+  basePrice: 180
   power: 25
   tags:
   - armor
   sprite: {fileID: 0}
   effect: {fileID: 0}
   latentTrait: 
+  level: 5
+  baseStat: 26
+  description: "\u041d\u0456\u0447\u043e\u0433\u043e \u043d\u0435 \u0447\u0443\u044e, \u043d\u0456\u0447\u043e\u0433\u043e \u043d\u0435 \u0431\u043e\u044e\u0441\u044c."

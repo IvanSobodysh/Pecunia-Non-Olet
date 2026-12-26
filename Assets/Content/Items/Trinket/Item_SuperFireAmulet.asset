@@ -17,7 +17,7 @@ MonoBehaviour:
     \u0430\u043C\u0443\u043B\u0435\u0442 \u0432\u043E\u0433\u043D\u044E"
   category: 2
   rarity: 3
-  basePrice: 55
+  basePrice: 190
   power: 14
   tags:
   - trinket
@@ -25,3 +25,6 @@ MonoBehaviour:
   sprite: {fileID: 0}
   effect: {fileID: 0}
   latentTrait: "\u0442\u0435\u043F\u043B\u0438\u0439"
+  level: 5
+  baseStat: 24
+  description: "\u041d\u0435\u0439\u043c\u043e\u0432\u0456\u0440\u043d\u0438\u0439, \u0437\u0430 \u0441\u043b\u043e\u0432\u0430\u043c\u0438 \u0441\u0430\u043c\u043e\u0433\u043e \u0430\u043c\u0443\u043b\u0435\u0442\u0430."

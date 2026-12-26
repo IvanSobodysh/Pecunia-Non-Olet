@@ -25,3 +25,6 @@ MonoBehaviour:
   sprite: {fileID: -1359200108423971434, guid: 4887972f1b7b40345ac48c402259f816, type: 3}
   effect: {fileID: 0}
   latentTrait: 
+  level: 3
+  baseStat: 22
+  description: "\u0411\u2019\u0454 \u043f\u0456\u0434\u043b\u043e \u0456 \u0434\u0443\u0436\u0435 \u0435\u0444\u0435\u043a\u0442\u0438\u0432\u043d\u043e."

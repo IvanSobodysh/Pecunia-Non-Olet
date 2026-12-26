@@ -27,6 +27,7 @@ namespace Pecunia.UI
         TextMeshProUGUI tavernButtonLabel;
         readonly Queue<string> chatQueue = new Queue<string>();
         float chatDelay;
+        readonly HashSet<string> usedPhrases = new HashSet<string>();
 
         Counter counter;
         ScrollRect chatScroll;
@@ -111,6 +112,8 @@ namespace Pecunia.UI
         {
             if (offerLabel != null)
                 offerLabel.text = Loc.T("offer.label", Mathf.RoundToInt(value));
+            if (totalLabel != null)
+                totalLabel.text = basket.Count > 0 ? Summary(Mathf.RoundToInt(value)) : Loc.T("total.empty");
         }
 
         void Expose()
@@ -126,25 +129,19 @@ namespace Pecunia.UI
 
         string ItemName(ItemInstance item)
         {
-            if (!string.IsNullOrEmpty(item.fancyName))
-                return Loc.T(item.fancyName);
-
             ItemDef def = catalog != null ? catalog.Find(item.defId) : null;
-            return def != null ? Loc.Or("item." + def.id, def.displayName) : item.defId;
+            string name = def != null ? Loc.Or("item." + def.id, def.displayName) : item.defId;
+            int plus = item.studied >= Appraisal.Steps ? item.plus : item.shownPlus;
+            return plus > 0 ? name + " +" + plus : name;
         }
 
-        static string PowerText(ItemInstance item, int step)
+        static string PlusText(ItemInstance item, int step)
         {
             if (step <= 0)
-                return Loc.T("power.guess", item.apparentPower);
+                return "+" + item.shownPlus + "?";
 
             Appraisal.Range(item, step, out int low, out int high);
-            return Loc.T("power.value", low == high ? low.ToString() : low + "–" + high);
-        }
-
-        string Describe(ItemInstance item)
-        {
-            return Loc.T("item.describe", ItemName(item), PowerText(item, item.studied), item.condition);
+            return low == high ? "+" + low : "+" + low + "…+" + high;
         }
 
         static string Want(CustomerVisit visit)
@@ -176,11 +173,18 @@ namespace Pecunia.UI
             var scaler = canvasObject.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920, 1080);
+            // На широкому чи вузькому екрані нічого не наїжджає: всі 1920×1080 завжди видно.
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
 
             bool hasForest = MakeBackground(canvasObject.transform, "Backgrounds/forest");
             var panel = CreateRect("Panel", canvasObject.transform);
             Stretch(panel);
             panel.gameObject.AddComponent<Image>().color = new Color(0.12f, 0.1f, 0.08f, hasForest ? 0.6f : 0.94f);
+
+            var stage = CreateRect("Stage", panel);
+            stage.anchorMin = stage.anchorMax = stage.pivot = new Vector2(0.5f, 0.5f);
+            stage.sizeDelta = new Vector2(1920f, 1080f);
+            panel = stage;
 
             moneyLabel = CreateText("Гроші", panel, 36, TextAnchor.UpperLeft);
             Place(moneyLabel.rectTransform, 40f, -24f, 1600f, 48f);
@@ -284,9 +288,11 @@ namespace Pecunia.UI
 
             TextAsset source = Resources.Load<TextAsset>("Localization/chat_" + language);
             var phrases = TavernChat.Parse(source != null ? source.text : string.Empty);
-            var rng = new SeededRng(seed + day.Day);
-            foreach (ChatLine line in TavernChat.Build(phrases, events, nicks, rng, 16))
-                chatQueue.Enqueue("<color=#7fd0ff>" + line.nick + ":</color> " + line.text);
+            var rng = new SeededRng(System.Environment.TickCount);
+            foreach (ChatLine line in TavernChat.Build(phrases, events, nicks, rng, 24, usedPhrases))
+                chatQueue.Enqueue(line.nick.Length == 0
+                    ? "<color=#c58bff>★ " + line.text + "</color>"
+                    : "<color=#7fd0ff>" + line.nick + ":</color> " + line.text);
 
             if (day.Upcoming != null)
                 chatQueue.Enqueue("<color=#7fd0ff>" + nicks[rng.NextIndex(nicks.Count)] + ":</color> " + Loc.T("hint." + day.Upcoming.id));
@@ -318,7 +324,7 @@ namespace Pecunia.UI
         Slider MakeSlider(Transform parent, Vector2 position)
         {
             var root = CreateRect("OfferSlider", parent);
-            PlaceBottom(root, position.x, position.y, 700f, 40f);
+            PlaceBottom(root, position.x, position.y, 570f, 40f);
             var back = root.gameObject.AddComponent<Image>();
             back.color = new Color(0.3f, 0.25f, 0.18f, 1f);
 

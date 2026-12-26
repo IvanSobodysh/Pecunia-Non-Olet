@@ -30,6 +30,9 @@ MonoBehaviour:
   deathThreat: 0
   basePower: 8
   waitSeconds: 50
+  levelMin: 1
+  levelMax: 3
+  minCondition: 0
   namePool:
   - SEREGA_
   - =VECTOR=

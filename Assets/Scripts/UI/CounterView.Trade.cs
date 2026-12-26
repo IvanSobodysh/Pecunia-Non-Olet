@@ -18,7 +18,9 @@ namespace Pecunia.UI
         RectTransform stockRoot, basketRoot, heroRoot, tooltip;
         TextMeshProUGUI infoLabel, totalLabel, heroTitle;
         string priceKey;
-        RectTransform avatar, patienceFill, bustHead;
+        RectTransform avatar, patienceFill, bustHead, heroCard;
+        RectTransform avatarSpot, bustSpot;
+        TextMeshProUGUI heroName, heroClass, heroWant;
         TextMeshProUGUI bustLetter, bannerText;
         GameObject bust, banner;
         float bannerTimer;
@@ -39,7 +41,8 @@ namespace Pecunia.UI
             heroRoot = Grid(panel, 1310f, 7);
 
             totalLabel = CreateText("", panel, 26, TextAnchor.UpperLeft);
-            Place(totalLabel.rectTransform, 675f, -470f, 570f, 40f);
+            Place(totalLabel.rectTransform, 675f, -462f, 570f, 62f);
+            totalLabel.fontSize = 22;
             offerSlider = MakeSlider(panel, new Vector2(675f, 510f));
             offerLabel = CreateText("", panel, 26, TextAnchor.UpperLeft);
             Place(offerLabel.rectTransform, 675f, -580f, 570f, 36f);
@@ -48,7 +51,20 @@ namespace Pecunia.UI
             SmallButton(panel, Loc.T("btn.offer"), 1059f, Haggle);
 
             infoLabel = CreateText("", panel, 22, TextAnchor.UpperLeft);
-            Place(infoLabel.rectTransform, 675f, -710f, 590f, 260f);
+            Place(infoLabel.rectTransform, 675f, -860f, 570f, 110f);
+
+            // Картка героя: ім'я, клас і запит окремими рядками.
+            heroCard = CreateRect("HeroCard", panel);
+            Place(heroCard, 675f, -690f, 570f, 160f);
+            heroCard.gameObject.AddComponent<Image>().color = new Color(0.05f, 0.04f, 0.08f, 0.85f);
+            heroName = CreateText("", heroCard, 38, TextAnchor.UpperLeft);
+            Place(heroName.rectTransform, 20f, -10f, 530f, 46f);
+            heroName.fontStyle = FontStyles.Bold;
+            heroClass = CreateText("", heroCard, 22, TextAnchor.UpperLeft);
+            Place(heroClass.rectTransform, 20f, -56f, 530f, 28f);
+            heroClass.color = new Color(1f, 0.78f, 0.3f);
+            heroWant = CreateText("", heroCard, 28, TextAnchor.UpperLeft);
+            Place(heroWant.rectTransform, 20f, -90f, 530f, 66f);
 
             avatar = CreateRect("Avatar", panel);
             Place(avatar, 1320f, -850f, 200f, 200f);
@@ -72,10 +88,25 @@ namespace Pecunia.UI
             bustHead = (RectTransform)mask.transform.Find("Head");
             bustLetter = mask.transform.Find("Letter").GetComponent<TextMeshProUGUI>();
 
+            // Розміщення зі сцени (меню Pecunia → Add layout to scene) має перевагу.
+            avatarSpot = UiSpot.Find("avatar");
+            bustSpot = UiSpot.Find("bust");
+            UiSpot.Copy(avatarSpot, avatar);
+            if (bustSpot != null)
+            {
+                UiSpot.Copy(bustSpot, (RectTransform)bust.transform);
+                UiSpot.Copy(bustSpot.Find("Head"), bustHead);
+            }
+
+            Canvas layout = avatarSpot != null ? avatarSpot.GetComponentInParent<Canvas>()
+                : bustSpot != null ? bustSpot.GetComponentInParent<Canvas>() : null;
+            if (layout != null)
+                layout.gameObject.SetActive(false);
+
             GameObject prefab = Resources.Load<GameObject>("UI/Tooltip");
             GameObject tip = prefab != null ? Instantiate(prefab) : UiParts.CreateTooltip();
             tooltip = (RectTransform)tip.transform;
-            tooltip.SetParent(panel.parent, false);
+            tooltip.SetParent(panel.GetComponentInParent<Canvas>().transform, false);
             tip.SetActive(false);
         }
 
@@ -239,23 +270,32 @@ namespace Pecunia.UI
             Fill(heroRoot, theirs, Cells, null);
             Fill(basketRoot, basket, BasketCells, take);
             ShowBust(here ? visit : null);
+            heroCard.gameObject.SetActive(here);
+            if (here)
+            {
+                heroName.text = visit.hero.name;
+                heroClass.text = HeroTitle(visit.hero.typeId);
+                heroWant.text = Request(visit);
+            }
+
             infoLabel.text = Info(visit);
             Clear(avatar);
             if (here)
             {
-                AddLayer(avatar, bodies, visit.hero.look);
-                AddLayer(avatar, heads, visit.hero.look / 997);
+                AddLayer(avatar, bodies, visit.hero.look, avatarSpot != null ? avatarSpot.Find("Body") : null);
+                AddLayer(avatar, heads, visit.hero.look / 997, avatarSpot != null ? avatarSpot.Find("Head") : null);
             }
         }
 
         // Номер вигляду береться з героя, тому аватар не змінюється.
-        static void AddLayer(RectTransform box, Sprite[] set, int number)
+        static void AddLayer(RectTransform box, Sprite[] set, int number, Transform template = null)
         {
             if (set.Length == 0)
                 return;
 
             var layer = CreateRect("Layer", box);
             Stretch(layer);
+            UiSpot.Copy(template, layer);
             var image = layer.gameObject.AddComponent<Image>();
             image.sprite = set[number % set.Length];
             image.preserveAspect = true;
@@ -341,12 +381,30 @@ namespace Pecunia.UI
             ItemDef def = counter.Def(item);
             bool theirs = visit != null && visit.bag.Contains(item);
             int step = theirs && item == visit.item ? Mathf.Min(visit.revealedFacts, Appraisal.Steps) : item.studied;
-            string text = "<b>" + ItemName(item) + "</b>";
+            string color = ColorUtility.ToHtmlStringRGB(Color.Lerp(RarityColor(def), Color.white, 0.45f));
+            string text = "<b><color=#" + color + ">" + ItemName(item) + "</color></b>";
             if (def != null)
+            {
                 text += "\n" + Loc.T("category." + (int)def.category);
-            if (Appraisal.IsGear(def))
-                text += "\n" + PowerText(item, step);
-            text += "\n" + Loc.T("tip.condition", item.condition);
+                text += "\n" + Loc.T("tip.level", def.level);
+                text += "\n" + Loc.T("tip.condition", item.condition);
+                if (Appraisal.IsGear(def))
+                {
+                    // Показники відповідають тій заточці, яку гравець бачить.
+                    int plus = step >= Appraisal.Steps ? item.plus : item.shownPlus;
+                    int stat = Appraisal.Stat(def.baseStat, plus);
+                    string key = def.category == ItemCategory.Weapon ? "tip.damage"
+                        : def.category == ItemCategory.Armor ? "tip.defense" : "tip.bonus";
+                    text += "\n" + Loc.T(key, stat, Mathf.RoundToInt(stat * 1.2f));
+                    if (step > 0)
+                        text += "\n" + Loc.T("tip.loupe", PlusText(item, step));
+                }
+
+                if (!string.IsNullOrEmpty(def.description))
+                    text += "\n<i><color=#b9b09a>" + Loc.Or("desc." + def.id, def.description) + "</color></i>";
+                text += "\n<color=#ffd45a>" + Loc.T("tip.market", counter.SuggestedPrice(item)) + "</color>";
+            }
+
             if (theirs)
                 text += "\n" + Loc.T("tip.price", counter.AskPrice(item));
             else if (item.buyPrice > 0)
@@ -360,6 +418,21 @@ namespace Pecunia.UI
             tooltip.position = position;
         }
 
+        string Request(CustomerVisit visit)
+        {
+            if (visit.intent == DealIntent.Request)
+            {
+                ItemDef wanted = string.IsNullOrEmpty(visit.wantDefId) ? null : catalog.Find(visit.wantDefId);
+                return wanted != null
+                    ? Loc.T("want.item", Loc.Or("item." + wanted.id, wanted.displayName), visit.budget)
+                    : Loc.T("want.gear", Want(visit), visit.levelMin, visit.levelMax, visit.budget);
+            }
+
+            return visit.bag.Contains(visit.item)
+                ? Loc.T("want.sell", ItemName(visit.item), visit.price)
+                : string.IsNullOrEmpty(visit.greeting) ? "" : visit.greeting;
+        }
+
         string Info(CustomerVisit visit)
         {
             if (day.IsEvening)
@@ -368,24 +441,11 @@ namespace Pecunia.UI
                 return Loc.T("visit.nobody");
             if (visit.fled)
                 return Loc.T("visit.leaving", visit.hero.name);
-
-            string who = visit.hero.name + " (" + HeroTitle(visit.hero.typeId) + ")";
-            if (visit.intent == DealIntent.Request)
-            {
-                ItemDef wanted = string.IsNullOrEmpty(visit.wantDefId) ? null : catalog.Find(visit.wantDefId);
-                return wanted != null
-                    ? Loc.T("visit.wantitem", who, Loc.Or("item." + wanted.id, wanted.displayName))
-                    : Loc.T("visit.want", who, Want(visit));
-            }
-
-            string text = string.IsNullOrEmpty(visit.greeting) ? "" : "«" + visit.greeting + "»\n";
-            if (!visit.bag.Contains(visit.item))
-                return text + who;
+            if (visit.intent == DealIntent.Request || !visit.bag.Contains(visit.item))
+                return "";
 
             int step = Mathf.Min(visit.revealedFacts, Appraisal.Steps);
-            text += Loc.T("visit.sells", who, ItemName(visit.item), visit.price)
-                + "\n" + Loc.T("visit.looks", visit.item.apparentPower, visit.claimedCondition)
-                + "\n" + (step == 0 ? Loc.T("visit.nothing") : Loc.T("visit.under", PowerText(visit.item, step)));
+            string text = step == 0 ? Loc.T("visit.nothing") : Loc.T("visit.under", PlusText(visit.item, step));
             return Appraisal.HasEvidence(visit.item, step) ? text + "\n" + Loc.T("visit.suspicious") : text;
         }
 
@@ -403,17 +463,31 @@ namespace Pecunia.UI
         {
             int price = Asked();
             offerSlider.interactable = price > 0;
-            totalLabel.text = price > 0 ? Loc.T(selling ? "total.sell" : "total.buy", price) : Loc.T("total.empty");
-            // Повзунок скидається лише коли змінився набір або ціна.
+                        // Повзунок скидається лише коли змінився набір або ціна.
             string key = selling + ":" + basket.Count + ":" + price;
             if (key != priceKey)
             {
                 priceKey = key;
-                offerSlider.maxValue = Mathf.Max(2, selling ? price * 3 : price);
+                offerSlider.maxValue = Mathf.Max(2, selling ? price * 2 : price);
                 offerSlider.value = price;
             }
 
             ShowOffer(offerSlider.value);
+        }
+
+        // Підсумок угоди: ринкова ціна, за скільки брав і що заробиш.
+        string Summary(int price)
+        {
+            int market = 0, paid = 0;
+            foreach (ItemInstance item in basket)
+            {
+                market += counter.SuggestedPrice(item);
+                paid += item.buyPrice;
+            }
+
+            return selling
+                ? Loc.T("total.sell", market, paid, (price - paid).ToString("+0;-0;0"))
+                : Loc.T("total.buy", market, price, (market - price).ToString("+0;-0;0"));
         }
 
         void Buy()

@@ -16,10 +16,13 @@ MonoBehaviour:
   displayName: "\u0417\u0456\u043b\u043b\u044f \u043a\u0430\u043c\u2019\u044f\u043d\u043e\u0457 \u0448\u043a\u0456\u0440\u0438"
   category: 4
   rarity: 2
-  basePrice: 23
+  basePrice: 60
   power: 0
   tags:
   - potion
   sprite: {fileID: 0}
   effect: {fileID: 0}
   latentTrait: 
+  level: 3
+  baseStat: 0
+  description: "\u0421\u0443\u0433\u043b\u043e\u0431\u0438 \u043f\u043e\u0442\u0456\u043c \u0442\u0435\u0436 \u043a\u0430\u043c\u2019\u044f\u043d\u0456."

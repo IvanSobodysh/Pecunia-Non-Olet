@@ -125,76 +125,22 @@ namespace Pecunia.Core
             return OfferResult.Countered;
         }
 
+        // Ринкова ціна речі з урахуванням новин дня.
         public int SuggestedPrice(ItemInstance item)
         {
-            CustomerVisit visit = Visit;
-            ItemDef def = item != null && catalog != null ? catalog.Find(item.defId) : null;
-            if (visit == null || visit.hero == null || def == null)
+            ItemDef def = Def(item);
+            if (def == null)
                 return 1;
 
-            HeroTypeDef type = factory.FindHero(visit.hero.typeId);
-            int value = Appraisal.Value(factory.PriceOf(def, item.condition), def, item.condition, item.apparentPower);
             float news = activeEvent != null ? activeEvent.PriceFor(activeEvent.buyerPrice, def.category) : 1f;
-            return Mathf.Max(1, Mathf.RoundToInt(value * news * (type != null ? type.buyPriceMultiplier : 1f)));
+            return Mathf.Max(1, Mathf.RoundToInt(factory.PriceOf(def, item.condition, item.shownPlus) * news));
         }
 
-        public SaleResult SellRequested(string uid, int ask)
-        {
-            CustomerVisit visit = Visit;
-            ItemInstance item = Stock.Find(uid);
-            if (visit == null || visit.fled || visit.intent != DealIntent.Request || item == null || ask <= 0)
-                return SaleResult.Invalid;
-
-            ItemDef def = catalog.Find(item.defId);
-            HeroTypeDef type = factory.FindHero(visit.hero.typeId);
-            if (def == null || type == null)
-                return SaleResult.Invalid;
-            if (def.category != visit.wantCategory || def.rarity < visit.wantRarity)
-                return SaleResult.NotSuitable;
-
-            visit.item = item;
-            int suggested = SuggestedPrice(item);
-            if (Appraisal.IsFake(item) && visit.checkedItems.Add(uid))
-            {
-                float chance = type.vigilance * (0.3f + 0.5f * ask / suggested);
-                if (activeEvent != null)
-                    chance *= activeEvent.vigilance;
-                if (rng.NextFloat() < chance)
-                    return Leave("caught", SaleResult.Caught);
-            }
-
-            int limit = Mathf.RoundToInt(suggested * (1f + Mathf.Lerp(0.35f, 0.08f, type.priceKnowledge)));
-            limit = Mathf.Min(limit, visit.hero.money);
-            if (type.maxBuyPrice > 0)
-                limit = Mathf.Min(limit, type.maxBuyPrice);
-
-            if (ask > limit)
-            {
-                if (Patience.Hurt(visit, ask > limit * 1.5f ? Patience.Insult : Patience.BadOffer) || limit <= 0)
-                    return Leave("leave", SaleResult.Left);
-
-                visit.price = limit;
-                Changed?.Invoke();
-                return SaleResult.Countered;
-            }
-
-            visit.price = ask;
-            Money += ask;
-            item.ownerHistory.Add(visit.hero.name);
-            Journal.Record("sell", visit, ask);
-            if (Appraisal.IsGear(def))
-                Departed.Add(new Expedition { hero = visit.hero, item = item });
-            Visit = null;
-            Stock.Remove(uid);
-            return SaleResult.Sold;
-        }
-
-        SaleResult Leave(string kind, SaleResult result)
+        void Leave(string kind)
         {
             Visit.fled = true;
             Journal.Record(kind, Visit, 0);
             Changed?.Invoke();
-            return result;
         }
 
         // Тикнути носом у підробку. Без доказів це образа.
@@ -212,7 +158,7 @@ namespace Pecunia.Core
             {
                 if (Patience.Hurt(visit, Patience.FalseAccusation))
                 {
-                    Leave("leave", SaleResult.Left);
+                    Leave("leave");
                     return OfferResult.Left;
                 }
 
@@ -224,13 +170,14 @@ namespace Pecunia.Core
 
             if (type != null && type.plantsFakes && rng.NextFloat() < 0.5f)
             {
-                Leave("flee", SaleResult.Left);
+                Leave("flee");
                 return OfferResult.Left;
             }
 
             visit.exposed = true;
             Appraisal.Range(visit.item, step, out _, out int high);
-            int value = Appraisal.Value(factory.PriceOf(def, visit.item.condition), def, visit.item.condition, high);
+            float ask = Mathf.Clamp(type != null ? type.sellPriceMultiplier : 1f, 0.6f, 1.3f);
+            int value = Mathf.RoundToInt(factory.PriceOf(def, visit.item.condition, high) * ask);
             visit.price = Mathf.Min(visit.price, value);
             visit.limit = Mathf.Max(1, Mathf.RoundToInt(visit.price * 0.8f));
             Changed?.Invoke();

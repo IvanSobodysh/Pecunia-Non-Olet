@@ -16,10 +16,13 @@ MonoBehaviour:
   displayName: "\u0422\u0430\u043b\u0456\u0441\u043c\u0430\u043d \u0432\u0456\u0434\u043a\u043b\u0430\u0434\u0435\u043d\u043e\u0457 \u0441\u043c\u0435\u0440\u0442\u0456"
   category: 2
   rarity: 2
-  basePrice: 34
+  basePrice: 80
   power: 12
   tags:
   - trinket
   sprite: {fileID: 0}
   effect: {fileID: 0}
   latentTrait: 
+  level: 3
+  baseStat: 12
+  description: "\u0421\u043c\u0435\u0440\u0442\u044c \u043f\u0435\u0440\u0435\u043d\u0435\u0441\u0435\u043d\u0430 \u043d\u0430 \u043d\u0435\u0432\u0438\u0437\u043d\u0430\u0447\u0435\u043d\u0438\u0439 \u0442\u0435\u0440\u043c\u0456\u043d."

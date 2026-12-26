@@ -16,10 +16,13 @@ MonoBehaviour:
   displayName: "\u0422\u0443\u043F\u0438\u0439 \u0441\u0435\u0440\u043F"
   category: 0
   rarity: 0
-  basePrice: 12
+  basePrice: 19
   power: 5
   tags:
   - weapon
   sprite: {fileID: -3828692541542408575, guid: ec7ee40584e6c6c4e8bfca52123c2506, type: 3}
   effect: {fileID: 0}
   latentTrait: 
+  level: 1
+  baseStat: 6
+  description: "\u0416\u043d\u0435 \u043f\u043e\u0432\u0456\u043b\u044c\u043d\u043e, \u0437\u0430\u0442\u0435 \u0437 \u043f\u043e\u0447\u0443\u0442\u0442\u044f\u043c."

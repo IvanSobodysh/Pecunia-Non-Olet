@@ -16,10 +16,13 @@ MonoBehaviour:
   displayName: "\u041a\u0440\u0438\u0441\u0442\u0430\u043b, \u0449\u043e \u0433\u0443\u0434\u0435"
   category: 3
   rarity: 2
-  basePrice: 22
+  basePrice: 50
   power: 0
   tags:
   - material
   sprite: {fileID: 0}
   effect: {fileID: 0}
   latentTrait: 
+  level: 3
+  baseStat: 0
+  description: "\u0413\u0443\u0434\u0435 \u0433\u0456\u043c\u043d \u043d\u0435\u0432\u0456\u0434\u043e\u043c\u043e\u0457 \u0434\u0435\u0440\u0436\u0430\u0432\u0438."

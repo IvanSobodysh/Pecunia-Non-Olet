@@ -27,6 +27,10 @@ namespace Pecunia.Data
         public float basePower = 10f;
         [Tooltip("Скільки секунд герой чекає, поки ти думаєш.")]
         public float waitSeconds = 30f;
+        [Tooltip("Рівень речей, які цей герой купує.")]
+        public int levelMin = 1;
+        public int levelMax = 10;
+        public int minCondition;
         public string[] namePool = System.Array.Empty<string>();
     }
 }

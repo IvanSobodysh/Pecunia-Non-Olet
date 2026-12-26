@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "\u0428\u043A\u0443\u0440\u0430 \u0432\u043E\u0432\u043A\u0430"
   category: 3
   rarity: 0
-  basePrice: 12
+  basePrice: 14
   power: 1
   tags:
   - material
@@ -24,3 +24,6 @@ MonoBehaviour:
   sprite: {fileID: 0}
   effect: {fileID: 0}
   latentTrait: 
+  level: 1
+  baseStat: 0
+  description: "\u0412\u043e\u0432\u043a \u0431\u0443\u0432 \u043f\u0440\u043e\u0442\u0438."

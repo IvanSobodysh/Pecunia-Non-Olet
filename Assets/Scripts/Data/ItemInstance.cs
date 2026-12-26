@@ -13,9 +13,8 @@ namespace Pecunia.Data
         public string hiddenTrait;
         public List<string> ownerHistory = new List<string>();
         public int buyPrice;
-        public int truePower;
-        public int apparentPower;
-        public string fancyName;
+        public int plus;
+        public int shownPlus;
         public float appraisalBias = 0.5f;
         public int studied;
 

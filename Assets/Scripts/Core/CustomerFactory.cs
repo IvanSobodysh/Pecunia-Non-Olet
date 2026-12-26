@@ -150,29 +150,30 @@ namespace Pecunia.Core
             });
         }
 
-        // Іноді видима сила бреше: пафосна підробка або невзрачний скарб.
+        static int RollPlus(SeededRng roll)
+        {
+            float value = roll.NextFloat();
+            return value < 0.6f ? 0 : value < 0.85f ? roll.NextInt(1, 4) : value < 0.97f ? roll.NextInt(4, 7) : roll.NextInt(7, 9);
+        }
+
+        // Заточка буває чесною або намальованою стразами.
         void Disguise(HeroTypeDef type, ItemDef def, CustomerVisit visit)
         {
-            if (visit == null || !Appraisal.IsGear(def))
+            if (visit == null)
                 return;
 
             ItemInstance item = visit.item;
             item.appraisalBias = rng.NextInt(20, 81) / 100f;
-            if (type.plantsFakes || rng.NextFloat() < 0.25f)
+            if (Appraisal.IsGear(def))
             {
-                item.apparentPower = rng.NextInt(40, 91);
-                item.truePower = rng.NextInt(0, 7);
-                string kind = def.category == ItemCategory.Weapon ? "weapon"
-                    : def.category == ItemCategory.Armor ? "armor" : "trinket";
-                item.fancyName = "fancy." + kind + "." + rng.NextIndex(3);
+                bool fake = rng.NextFloat() < (type.plantsFakes ? 0.8f : 0.2f);
+                item.plus = fake ? rng.NextInt(0, 3) : RollPlus(rng);
+                item.shownPlus = fake ? Mathf.Min(Appraisal.MaxPlus, item.plus + rng.NextInt(4, 11)) : item.plus;
             }
-            else if (rng.NextFloat() < 0.12f)
-                item.truePower += rng.NextInt(20, 41);
-            else
-                return;
 
-            int value = Appraisal.Value(PriceOf(def, item.condition), def, item.condition, item.apparentPower);
-            visit.price = Quote(value, type.sellPriceMultiplier, type.priceKnowledge);
+            // Продавець просить від 60% до 130% ринкової ціни.
+            float ask = Mathf.Clamp(type.sellPriceMultiplier, 0.6f, 1.3f) * (rng.NextInt(90, 111) / 100f);
+            visit.price = Mathf.Max(1, Mathf.RoundToInt(PriceOf(def, item.condition, item.shownPlus) * ask));
             Haggle(type, visit);
         }
 
@@ -183,20 +184,18 @@ namespace Pecunia.Core
 
             ItemCategory want = (ItemCategory)ItemCategory.Weapon;
             ItemDef inStock = null;
-            // Здебільшого просять те, що є на складі й по кишені цьому типу героя.
-            int budget = type.maxBuyPrice > 0 ? type.maxBuyPrice : type.budgetMax;
             var affordable = new List<ItemDef>();
             if (stock != null)
             {
                 for (int i = 0; i < stock.Items.Count; i++)
                 {
                     ItemDef def = items.Find(stock.Items[i].defId);
-                    if (def != null && PriceOf(def, stock.Items[i].condition) <= budget)
+                    if (def != null && Suits(type, def))
                         affordable.Add(def);
                 }
             }
 
-            if (affordable.Count > 0 && rng.NextFloat() < 0.85f)
+            if (affordable.Count > 0 && rng.NextFloat() < 0.75f)
                 inStock = affordable[rng.NextIndex(affordable.Count)];
 
             if (inStock != null)
@@ -207,17 +206,42 @@ namespace Pecunia.Core
                 want = gear[rng.NextIndex(gear.Length)];
             }
 
+            string wanted = Specific(want) ? PickWanted(want, inStock, null) : null;
+            ItemDef sample = wanted != null ? items.Find(wanted) : inStock ?? Sample(type, want);
+            int price = sample != null ? PriceOf(sample, 100, 0) : 50;
+
             HeroInstance hero = MakeHero(type);
             return new CustomerVisit
             {
                 hero = hero,
                 intent = DealIntent.Request,
                 wantCategory = want,
-                wantRarity = inStock != null && inStock.rarity < type.minRarityWanted ? inStock.rarity : type.minRarityWanted,
+                wantRarity = ItemRarity.White,
+                levelMin = type.levelMin,
+                levelMax = type.levelMax,
+                // Бюджет округлений, щоб його було легко запам'ятати.
+                budget = Mathf.Max(10, Mathf.RoundToInt(price * rng.NextInt(100, 161) / 1000f) * 10),
                 patience = Mathf.Max(5f, type.waitSeconds),
                 patienceMax = Mathf.Max(5f, type.waitSeconds),
-                wantDefId = Specific(want) ? PickWanted(want, inStock, null) : null
+                wantDefId = wanted
             };
+        }
+
+        static bool Suits(HeroTypeDef type, ItemDef def)
+        {
+            return !Appraisal.IsGear(def) || (def.level >= type.levelMin && def.level <= type.levelMax);
+        }
+
+        ItemDef Sample(HeroTypeDef type, ItemCategory category)
+        {
+            var pool = new List<ItemDef>();
+            foreach (ItemDef def in items.items)
+            {
+                if (def != null && def.category == category && Suits(type, def))
+                    pool.Add(def);
+            }
+
+            return pool.Count > 0 ? PickWeighted(pool) : null;
         }
 
         public EventDef ActiveEvent { get; set; }
@@ -260,7 +284,12 @@ namespace Pecunia.Core
             {
                 ItemDef def = PickWeighted(theme);
                 if (def != null)
-                    visit.bag.Add(ItemFactory.Create(def, Condition(rng.NextInt(30, 101)), 0));
+                    {
+                    ItemInstance extraItem = ItemFactory.Create(def, Condition(rng.NextInt(30, 101)), 0);
+                    if (Appraisal.IsGear(def))
+                        extraItem.plus = extraItem.shownPlus = RollPlus(rng);
+                    visit.bag.Add(extraItem);
+                }
             }
 
             // Герой сам викладає на поличку те, що хоче продати.
@@ -324,10 +353,9 @@ namespace Pecunia.Core
             }
         }
 
-        public int PriceOf(ItemDef def, int condition)
+        public int PriceOf(ItemDef def, int condition, int plus = 0)
         {
-            float multiplier = def != null && rarities != null ? rarities.Multiplier(def.rarity) : 1f;
-            return PriceCalculator.Calculate(def, condition, multiplier, null);
+            return Appraisal.Value(def, condition, plus);
         }
 
         ItemDef PickCatalog(HeroTypeDef type)

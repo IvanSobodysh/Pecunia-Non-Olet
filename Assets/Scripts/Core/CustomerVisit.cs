@@ -37,6 +37,9 @@ namespace Pecunia.Core
         public float patience = 30f;
         public float patienceMax = 30f;
         public bool asked;
+        public int budget;
+        public int levelMin;
+        public int levelMax = 10;
         public string wantDefId;
         public System.Collections.Generic.List<ItemInstance> shelf = new System.Collections.Generic.List<ItemInstance>();
         public int counterTotal;

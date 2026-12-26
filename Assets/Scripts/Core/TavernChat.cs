@@ -41,18 +41,30 @@ namespace Pecunia.Core
 
         // Фонова балаканина, між якою трапляються реакції на події дня.
         public static List<ChatLine> Build(Dictionary<string, List<string>> phrases, IReadOnlyList<ChatEvent> events,
-            IReadOnlyList<string> nicks, SeededRng rng, int noiseCount)
+            IReadOnlyList<string> nicks, SeededRng rng, int noiseCount, HashSet<string> used = null)
         {
             var blocks = new List<List<ChatLine>>();
-            if (phrases.TryGetValue("noise", out List<string> noise))
+            // Фоном служать усі розділи, крім реакцій на угоди.
+            var all = new List<string>();
+            foreach (KeyValuePair<string, List<string>> section in phrases)
             {
-                var pool = new List<string>(noise);
-                for (int i = 0; i < noiseCount && pool.Count > 0; i++)
-                {
-                    int index = rng.NextIndex(pool.Count);
-                    blocks.Add(Talk(pool[index], default(ChatEvent), nicks, rng));
-                    pool.RemoveAt(index);
-                }
+                if (!IsReaction(section.Key))
+                    all.AddRange(section.Value);
+            }
+
+            var pool = used == null ? new List<string>(all) : all.FindAll(line => !used.Contains(line));
+            if (used != null && pool.Count < noiseCount)
+            {
+                used.Clear();
+                pool = new List<string>(all);
+            }
+
+            for (int i = 0; i < noiseCount && pool.Count > 0; i++)
+            {
+                int index = rng.NextIndex(pool.Count);
+                used?.Add(pool[index]);
+                blocks.Add(Talk(pool[index], default(ChatEvent), nicks, rng));
+                pool.RemoveAt(index);
             }
 
             int first = events.Count > 8 ? events.Count - 8 : 0;
@@ -69,20 +81,36 @@ namespace Pecunia.Core
             return lines;
         }
 
+        static bool IsReaction(string key)
+        {
+            return key == "sold" || key == "bought" || key == "died" || key == "junk" || key == "survived"
+                || key == "win" || key == "caught" || key == "flee";
+        }
+
         static List<ChatLine> Talk(string phrase, ChatEvent about, IReadOnlyList<string> nicks, SeededRng rng)
         {
             var talk = new List<ChatLine>();
             // Про себе герой пише сам, про загиблих пишуть інші.
             bool own = about.kind == "sold" || about.kind == "bought" || about.kind == "win"
                 || about.kind == "caught" || about.kind == "flee";
+            // У фонових фразах {hero} означає випадкового гравця.
+            if (string.IsNullOrEmpty(about.hero) && phrase.StartsWith("{hero}"))
+            {
+                // Системне повідомлення (досягнення) пишеться без автора.
+                string someone = nicks.Count > 0 ? nicks[rng.NextIndex(nicks.Count)] : Loc.T("chat.anon");
+                talk.Add(new ChatLine { nick = "", text = phrase.Replace("{hero}", someone) });
+                return talk;
+            }
+
             foreach (string part in phrase.Split(new[] { " / " }, System.StringSplitOptions.None))
             {
                 string nick = talk.Count == 0 && own ? about.hero
                     : nicks.Count > 0 ? nicks[rng.NextIndex(nicks.Count)] : Loc.T("chat.anon");
+                string hero = about.hero ?? (nicks.Count > 0 ? nicks[rng.NextIndex(nicks.Count)] : "");
                 talk.Add(new ChatLine
                 {
                     nick = nick,
-                    text = part.Replace("{hero}", about.hero ?? "").Replace("{item}", about.item ?? "")
+                    text = part.Replace("{hero}", hero).Replace("{item}", about.item ?? "")
                 });
             }
 

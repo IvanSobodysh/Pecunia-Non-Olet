@@ -30,6 +30,9 @@ MonoBehaviour:
   deathThreat: 0
   basePower: 14
   waitSeconds: 20
+  levelMin: 2
+  levelMax: 6
+  minCondition: 0
   namePool:
   - Nai6ator
   - default5819

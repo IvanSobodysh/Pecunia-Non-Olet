@@ -30,6 +30,9 @@ MonoBehaviour:
   deathThreat: 10
   basePower: 25
   waitSeconds: 30
+  levelMin: 3
+  levelMax: 7
+  minCondition: 50
   namePool:
   - Paladin228
   - -=DED=-
