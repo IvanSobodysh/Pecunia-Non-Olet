@@ -17,16 +17,27 @@ namespace Pecunia.UI
             ghost = Instantiate(gameObject, canvas.transform);
             Destroy(ghost.GetComponent<DragItem>());
             var rect = (RectTransform)ghost.transform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
             rect.sizeDelta = ((RectTransform)transform).rect.size;
             foreach (var graphic in ghost.GetComponentsInChildren<UnityEngine.UI.Graphic>())
                 graphic.raycastTarget = false;
-            rect.position = data.position;
+            Follow(data);
         }
 
         public void OnDrag(PointerEventData data)
         {
-            if (ghost != null)
-                ghost.transform.position = data.position;
+            Follow(data);
+        }
+
+        // Працює і для Overlay, і для Camera-полотна: картинка завжди під курсором.
+        void Follow(PointerEventData data)
+        {
+            if (ghost == null)
+                return;
+
+            var parent = (RectTransform)ghost.transform.parent;
+            if (RectTransformUtility.ScreenPointToWorldPointInRectangle(parent, data.position, data.pressEventCamera, out Vector3 world))
+                ghost.transform.position = world;
         }
 
         public void OnEndDrag(PointerEventData data)

@@ -30,6 +30,14 @@ namespace Pecunia.UI
         [SerializeField, Range(0f, 1f)] float accusationPenalty = 0.5f;
         [SerializeField, Range(0f, 1f)] float noStockPenalty = 0.25f;
 
+        [Tooltip("Як швидко міняється небо: 1 = увесь перехід ранок-день за секунду.")]
+        [SerializeField] float sunSpeed = 0.15f;
+
+        Sprite[] sky;
+        Image skyBase, skyNext;
+        float sun;
+        int sunDay;
+
         Counter counter;
         DayCycle day;
         Sprite[] bodies = new Sprite[0];
@@ -78,6 +86,7 @@ namespace Pecunia.UI
         {
             TickChat();
             TickCustomer();
+            TickSky();
         }
 
         void CreateGame()
@@ -99,6 +108,56 @@ namespace Pecunia.UI
         {
             if (counter != null)
                 counter.Changed -= Rebuild;
+        }
+
+        // Ранок, день і вечір плавно перетікають один в одного.
+        void SetupSky()
+        {
+            string[] names = { "Morning", "Day", "Evening" };
+            var found = new List<Sprite>();
+            foreach (string part in names)
+            {
+                Sprite[] sprites = Resources.LoadAll<Sprite>("UI/UI_Elements/Background_" + part + "_Temnolissia");
+                if (sprites.Length > 0)
+                    found.Add(sprites[0]);
+            }
+
+            if (found.Count != names.Length || !scene.ContainsKey("Background"))
+            {
+                Debug.LogWarning("Не знайдено три фони ранку, дня та вечора.");
+                return;
+            }
+
+            sky = found.ToArray();
+            skyBase = scene["Background"].GetComponent<Image>();
+            RectTransform layer = CreateRect("NextSky", scene["Background"]);
+            Stretch(layer);
+            layer.SetAsFirstSibling();
+            skyNext = layer.gameObject.AddComponent<Image>();
+            skyNext.raycastTarget = false;
+            sunDay = 0;
+        }
+
+        void TickSky()
+        {
+            if (sky == null || day.IsEvening)
+                return;
+
+            float target = day.CustomersToday > 1
+                ? Mathf.Clamp01((day.Served - 1f) / (day.CustomersToday - 1f)) * 2f : 0f;
+            // Новий день починається одразу з ранку, далі сонце рухається плавно.
+            if (sunDay != day.Day)
+            {
+                sunDay = day.Day;
+                sun = target;
+            }
+            else
+                sun = Mathf.MoveTowards(sun, target, Time.deltaTime * sunSpeed);
+
+            int from = sun < 1f ? 0 : 1;
+            skyBase.sprite = sky[from];
+            skyNext.sprite = sky[from + 1];
+            skyNext.color = new Color(1f, 1f, 1f, Mathf.Clamp01(sun - from));
         }
 
         bool Bind()
@@ -138,6 +197,13 @@ namespace Pecunia.UI
             Label("PlayerTitle").text = Loc.T("title.stock");
             for (int i = 1; scene.ContainsKey("Point" + i); i++)
                 queuePoints.Add(scene["Point" + i]);
+
+            var table = basketRoot.GetComponent<GridLayoutGroup>();
+            var shelf = stockRoot.GetComponent<GridLayoutGroup>();
+            table.cellSize = shelf.cellSize;
+            table.spacing = shelf.spacing;
+            table.childAlignment = TextAnchor.MiddleCenter;
+            SetupSky();
 
             RectTransform bar = scene["PatienceBar"];
             patienceFill = (RectTransform)bar.Find("Fill");
@@ -242,7 +308,8 @@ namespace Pecunia.UI
 
             Fill(stockRoot, mine, Cells, put);
             Fill(heroRoot, theirs, Cells, null);
-            Fill(basketRoot, basket, BasketCells, take);
+            // На столі лише викладені речі, того ж розміру, що й в інвентарі.
+            Fill(basketRoot, basket, basket.Count, take);
 
             heroPanel.SetActive(here);
             heroTitle.text = here ? visit.hero.name : "";
