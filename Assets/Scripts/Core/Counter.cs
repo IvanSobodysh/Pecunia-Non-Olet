@@ -16,6 +16,21 @@ namespace Pecunia.Core
         public CustomerVisit Visit { get; private set; }
         public event Action Changed;
 
+        // Черга на стежці: хто прийде далі, відомо заздалегідь.
+        public System.Collections.Generic.List<HeroInstance> Upcoming { get; } = new System.Collections.Generic.List<HeroInstance>();
+
+        public void FillQueue(int count)
+        {
+            while (Upcoming.Count < count)
+            {
+                HeroTypeDef type = factory.RollHero();
+                if (type == null)
+                    return;
+
+                Upcoming.Add(factory.MakeHero(type));
+            }
+        }
+
         EventDef activeEvent;
         public EventDef ActiveEvent
         {
@@ -47,7 +62,12 @@ namespace Pecunia.Core
 
         public void NextCustomer(float buyShare = 0.5f)
         {
-            HeroTypeDef type = factory.RollHero();
+            // Спершу обслуговуємо тих, хто вже стоїть у черзі.
+            HeroInstance queued = Upcoming.Count > 0 ? Upcoming[0] : null;
+            if (queued != null)
+                Upcoming.RemoveAt(0);
+            HeroTypeDef type = queued != null ? factory.FindHero(queued.typeId) : factory.RollHero();
+            factory.Reserved = queued;
             if (type == null)
             {
                 Visit = null;
@@ -62,6 +82,7 @@ namespace Pecunia.Core
             if (visit == null)
                 visit = factory.CreateSaleFromCatalog(type);
 
+            factory.Reserved = null;
             factory.FillBag(visit);
             Visit = visit;
             Changed?.Invoke();

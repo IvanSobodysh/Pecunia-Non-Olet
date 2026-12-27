@@ -1,10 +1,10 @@
 fileFormatVersion: 2
-guid: 6185b277cb659424e83b711b4e6f4a72
+guid: 220e55e7ca1caeb4aa337125782ba6ba
 TextureImporter:
   internalIDToNameTable:
   - first:
-      213: -1991906547164945583
-    second: Background_Temnolissia_0
+      213: 702463814513724609
+    second: Background_Day_Temnolissia_0
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -54,7 +54,7 @@ TextureImporter:
   spritePixelsToUnits: 100
   spriteBorder: {x: 0, y: 0, z: 0, w: 0}
   spriteGenerateFallbackPhysicsShape: 1
-  alphaUsage: 1
+  alphaUsage: 0
   alphaIsTransparency: 1
   spriteTessellationDetail: -1
   textureType: 8
@@ -126,7 +126,7 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: Background_Temnolissia_0
+      name: Background_Day_Temnolissia_0
       rect:
         serializedVersion: 2
         x: 0
@@ -141,8 +141,8 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 15365768c835b54e0800000000000000
-      internalID: -1991906547164945583
+      spriteID: 1cc08a31e17afb900800000000000000
+      internalID: 702463814513724609
       vertices: []
       indices: 
       edges: []
@@ -161,7 +161,7 @@ TextureImporter:
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      Background_Temnolissia_0: -1991906547164945583
+      Background_Day_Temnolissia_0: 702463814513724609
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

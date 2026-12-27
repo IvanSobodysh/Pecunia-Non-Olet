@@ -9,8 +9,12 @@ using UnityEngine.UI;
 
 namespace Pecunia.UI
 {
+    // Гра працює з об'єктами сцени (меню Pecunia → Setup shop UI): рухай їх як хочеш.
     public sealed partial class CounterView : MonoBehaviour
     {
+        const int Cells = 40;
+        const int BasketCells = 18;
+
         [SerializeField] ItemCatalog catalog;
         [SerializeField] HeroCatalog heroes;
         [SerializeField] RarityTable rarityTable;
@@ -18,28 +22,34 @@ namespace Pecunia.UI
         [SerializeField] int startingMoney = 80;
         [SerializeField] int customersPerDay = 12;
         [SerializeField] int rent = 60;
-        [SerializeField] bool debugTools;
         [SerializeField] string language = "uk";
-
-        DayCycle day;
-        GameObject tavern;
-        RectTransform chatRoot;
-        TextMeshProUGUI tavernButtonLabel;
-        readonly Queue<string> chatQueue = new Queue<string>();
-        float chatDelay;
-        readonly HashSet<string> usedPhrases = new HashSet<string>();
+        [SerializeField] float resultSeconds = 2.5f;
+        [Header("Штрафи терпіння (частка шкали)")]
+        [SerializeField, Range(0f, 1f)] float badOfferPenalty = 0.34f;
+        [SerializeField, Range(0f, 1f)] float insultPenalty = 0.67f;
+        [SerializeField, Range(0f, 1f)] float accusationPenalty = 0.5f;
+        [SerializeField, Range(0f, 1f)] float noStockPenalty = 0.25f;
 
         Counter counter;
-        ScrollRect chatScroll;
-        TextMeshProUGUI moneyLabel;
-        TextMeshProUGUI eventLabel;
-        TextMeshProUGUI statusLabel;
-        bool inspecting;
-        Slider offerSlider;
-        TextMeshProUGUI offerLabel;
-
+        DayCycle day;
         Sprite[] bodies = new Sprite[0];
         Sprite[] heads = new Sprite[0];
+        bool inspecting, selling;
+        string priceKey;
+        float bannerTimer, chatDelay;
+        CustomerVisit basketVisit;
+        readonly List<ItemInstance> basket = new List<ItemInstance>();
+        readonly Queue<string> chatQueue = new Queue<string>();
+        readonly HashSet<string> usedPhrases = new HashSet<string>();
+
+        Dictionary<string, RectTransform> scene;
+        RectTransform stockRoot, basketRoot, heroRoot, heroSpot, patienceFill, tooltip, chatRoot;
+        GameObject offerPanel, historyPanel, stockPanel, heroPanel, tavern, banner;
+        Slider offerSlider;
+        ScrollRect chatScroll;
+        TextMeshProUGUI statusLabel, totalLabel, offerLabel, infoLabel, heroTitle, heroName, heroClass, heroWant,
+            eventLabel, timeLabel, moneyLabel, queueLabel, rentLabel, historyLabel, bannerText, tavernButtonLabel;
+        readonly List<RectTransform> queuePoints = new List<RectTransform>();
 
         void Awake()
         {
@@ -53,8 +63,21 @@ namespace Pecunia.UI
             EnsureEventSystem();
             bodies = Resources.LoadAll<Sprite>("Avatars/Bodies");
             heads = Resources.LoadAll<Sprite>("Avatars/Heads");
-            BuildCanvas();
+            if (!Bind())
+            {
+                Debug.LogError("Спершу виконай меню Pecunia → Setup shop UI і збережи сцену.");
+                enabled = false;
+                return;
+            }
+
+            BuildOverlay();
             day.CallCustomer();
+        }
+
+        void Update()
+        {
+            TickChat();
+            TickCustomer();
         }
 
         void CreateGame()
@@ -78,42 +101,275 @@ namespace Pecunia.UI
                 counter.Changed -= Rebuild;
         }
 
-        void Update()
+        bool Bind()
         {
-            TickChat();
-            TickCustomer();
+            scene = new Dictionary<string, RectTransform>();
+            foreach (RectTransform rect in FindObjectsByType<RectTransform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (!scene.ContainsKey(rect.name))
+                    scene.Add(rect.name, rect);
+            }
+
+            if (!scene.ContainsKey("HeroSpot") || !scene.ContainsKey("PlayerCells"))
+                return false;
+
+            stockRoot = scene["PlayerCells"];
+            heroRoot = scene["HeroCells"];
+            basketRoot = scene["DealCells"];
+            heroSpot = scene["HeroSpot"];
+            stockPanel = scene["Inventory_Player"].gameObject;
+            heroPanel = scene["Inventory_Hero"].gameObject;
+            offerPanel = scene["OfferPanel"].gameObject;
+            historyPanel = scene["HistoryPanel"].gameObject;
+            heroTitle = Label("HeroTitle");
+            heroName = Label("HeroName");
+            heroClass = Label("HeroClass");
+            heroWant = Label("HeroWant");
+            infoLabel = Label("HeroInfo");
+            eventLabel = Label("EventText");
+            statusLabel = Label("Message");
+            totalLabel = Label("Summary");
+            offerLabel = Label("OfferLabel");
+            historyLabel = Label("HistoryText");
+            timeLabel = Label("TimeText");
+            moneyLabel = Label("MoneyText");
+            queueLabel = Label("QueueText");
+            rentLabel = Label("RentText");
+            Label("PlayerTitle").text = Loc.T("title.stock");
+            for (int i = 1; scene.ContainsKey("Point" + i); i++)
+                queuePoints.Add(scene["Point" + i]);
+
+            RectTransform bar = scene["PatienceBar"];
+            patienceFill = (RectTransform)bar.Find("Fill");
+            offerSlider = MakeSlider(scene["OfferPanel"], new Vector2(10f, 8f));
+            offerPanel.SetActive(false);
+            historyPanel.SetActive(false);
+
+            Click("Next", NextCustomer);
+            Click("DealDone", Confirm);
+            Click("Torg", () => offerPanel.SetActive(!offerPanel.activeSelf));
+            Click("Loopa", ToggleInspect);
+            Click("Ukazka", Expose);
+            Click("NoItems", NoStock);
+            Click("Inventory", () => stockPanel.SetActive(!stockPanel.activeSelf));
+            Click("Book", ToggleHistory);
+            return true;
+        }
+
+        TextMeshProUGUI Label(string name)
+        {
+            return scene[name].GetComponent<TextMeshProUGUI>();
+        }
+
+        void Click(string name, UnityEngine.Events.UnityAction action)
+        {
+            if (!scene.TryGetValue(name, out RectTransform target))
+            {
+                Debug.LogWarning("Немає кнопки в сцені: " + name);
+                return;
+            }
+
+            var button = target.GetComponent<Button>();
+            if (button == null)
+                button = target.gameObject.AddComponent<Button>();
+            button.targetGraphic = target.GetComponent<Image>();
+            button.onClick.AddListener(action);
+        }
+
+        // Банер угоди, таверна та підказка живуть на окремому полотні поверх крамниці.
+        void BuildOverlay()
+        {
+            var canvasObject = new GameObject("Overlay", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            var canvas = canvasObject.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 10;
+            var scaler = canvasObject.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920, 1080);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+            BuildTavern(canvasObject.transform);
+            BuildBanner(canvasObject.transform);
+
+            GameObject prefab = Resources.Load<GameObject>("UI/Tooltip");
+            GameObject tip = prefab != null ? Instantiate(prefab) : UiParts.CreateTooltip();
+            tooltip = (RectTransform)tip.transform;
+            tooltip.SetParent(canvasObject.transform, false);
+            tip.SetActive(false);
         }
 
         void Rebuild()
         {
-            if (moneyLabel != null)
-            {
-                moneyLabel.text = Loc.T("header", day.Day, PhaseName(day.Phase), counter.Money, day.Served, day.CustomersToday, day.Rent);
-                eventLabel.text = day.Current != null ? Loc.T("news.event", Loc.T("event." + day.Current.id)) : "";
-            }
-
-            CustomerVisit visit = counter.Visit;
-            if (visit == null || visit.fled)
-                inspecting = false;
-
             if (stockRoot == null)
                 return;
 
-            RebuildTrade();
+            tooltip.gameObject.SetActive(false);
+            CustomerVisit visit = day.IsEvening ? null : counter.Visit;
+            if (visit != basketVisit)
+            {
+                basketVisit = visit;
+                basket.Clear();
+                offerPanel.SetActive(false);
+            }
+
+            bool here = visit != null && !visit.fled;
+            if (!here)
+                inspecting = false;
+            bool request = here && visit.intent == DealIntent.Request;
+            selling = request;
+            if (here && !request)
+            {
+                // Поличку продавця заповнює сам герой.
+                basket.Clear();
+                basket.AddRange(visit.shelf.FindAll(item => visit.bag.Contains(item)));
+            }
+            else
+                basket.RemoveAll(item => !here || !Contains(counter.Stock.Items, item));
+
+            var mine = new List<ItemInstance>();
+            for (int i = counter.Stock.Items.Count - 1; i >= 0 && mine.Count < Cells; i--)
+            {
+                if (!basket.Contains(counter.Stock.Items[i]))
+                    mine.Add(counter.Stock.Items[i]);
+            }
+
+            var theirs = here ? visit.bag.FindAll(item => !basket.Contains(item)) : new List<ItemInstance>();
+            System.Action<ItemInstance> put = null, take = null;
+            if (request)
+            {
+                put = Put;
+                take = item => { basket.Remove(item); Changed(); };
+            }
+
+            Fill(stockRoot, mine, Cells, put);
+            Fill(heroRoot, theirs, Cells, null);
+            Fill(basketRoot, basket, BasketCells, take);
+
+            heroPanel.SetActive(here);
+            heroTitle.text = here ? visit.hero.name : "";
+            heroName.text = here ? visit.hero.name : "";
+            heroClass.text = here ? HeroTitle(visit.hero.typeId) : "";
+            heroWant.text = here ? Request(visit) : "";
+            infoLabel.text = here ? Info(visit) : "";
+            eventLabel.text = day.Current != null ? Loc.T("news.event", Loc.T("event." + day.Current.id)) : "";
+            timeLabel.text = day.Day + " · " + PhaseName(day.Phase);
+            moneyLabel.text = counter.Money.ToString();
+            queueLabel.text = day.Served + "/" + day.CustomersToday;
+            rentLabel.text = day.Rent.ToString();
+
+            ShowFigure(heroSpot, here ? visit.hero : null);
+            ShowQueue();
             RefreshOffer();
         }
 
-        static string PhaseName(DayPhase phase)
+        // Хто чекає на стежці: перша точка найближча до крамниці.
+        void ShowQueue()
         {
-            return Loc.T("phase." + phase.ToString().ToLowerInvariant());
+            counter.FillQueue(queuePoints.Count);
+            int waiting = day.IsEvening ? 0 : day.CustomersToday - day.Served;
+            for (int i = 0; i < queuePoints.Count; i++)
+                ShowFigure(queuePoints[i], i < waiting && i < counter.Upcoming.Count ? counter.Upcoming[i] : null);
+        }
+
+        // Фігура з тіла та голови всередині точки; сама точка задає місце й розмір.
+        void ShowFigure(RectTransform spot, HeroInstance hero)
+        {
+            Image marker = spot.GetComponent<Image>();
+            if (marker != null)
+                marker.enabled = false;
+            Clear(spot);
+            if (hero == null)
+                return;
+
+            AddLayer(spot, bodies, hero.look);
+            AddLayer(spot, heads, hero.look / 997);
+        }
+
+        // Номер вигляду береться з героя, тому аватар не змінюється.
+        static void AddLayer(RectTransform box, Sprite[] set, int number)
+        {
+            if (set.Length == 0)
+                return;
+
+            var layer = CreateRect("Layer", box);
+            Stretch(layer);
+            var image = layer.gameObject.AddComponent<Image>();
+            image.sprite = set[number % set.Length];
+            image.preserveAspect = true;
+            image.raycastTarget = false;
+        }
+
+        void RefreshOffer()
+        {
+            int price = Asked();
+            offerSlider.interactable = price > 0;
+            // Повзунок скидається лише коли змінився набір або ціна.
+            string key = selling + ":" + basket.Count + ":" + price;
+            if (key != priceKey)
+            {
+                priceKey = key;
+                offerSlider.maxValue = Mathf.Max(2, selling ? price * 2 : price);
+                offerSlider.value = price;
+            }
+
+            ShowOffer(offerSlider.value);
         }
 
         void ShowOffer(float value)
         {
-            if (offerLabel != null)
-                offerLabel.text = Loc.T("offer.label", Mathf.RoundToInt(value));
-            if (totalLabel != null)
-                totalLabel.text = basket.Count > 0 ? Summary(Mathf.RoundToInt(value)) : Loc.T("total.empty");
+            if (offerLabel == null)
+                return;
+
+            offerLabel.text = Loc.T("offer.label", Mathf.RoundToInt(value));
+            totalLabel.text = basket.Count == 0 ? Loc.T("total.empty")
+                : Summary(offerPanel.activeSelf ? Mathf.RoundToInt(value) : Asked());
+        }
+
+        // Молоток: за ціною з повзунка, якщо ваги відкриті, інакше за названою.
+        void Confirm()
+        {
+            if (banner.activeSelf || basket.Count == 0)
+            {
+                statusLabel.text = Loc.T("total.empty");
+                return;
+            }
+
+            int price = offerPanel.activeSelf ? Mathf.RoundToInt(offerSlider.value) : Asked();
+            if (selling)
+                Deliver(price);
+            else
+                Purchase(price);
+        }
+
+        void ToggleHistory()
+        {
+            historyPanel.SetActive(!historyPanel.activeSelf);
+            var lines = new List<string>();
+            for (int i = counter.Journal.Entries.Count - 1; i >= 0 && lines.Count < 14; i--)
+            {
+                JournalEntry entry = counter.Journal.Entries[i];
+                if (entry.kind != "buy" && entry.kind != "sell")
+                    continue;
+
+                ItemDef def = catalog.Find(entry.itemDefId);
+                lines.Add(Loc.T("history." + entry.kind, entry.day, def != null ? def.displayName : entry.itemDefId,
+                    entry.price, entry.heroName));
+            }
+
+            historyLabel.text = lines.Count > 0 ? string.Join("\n", lines) : Loc.T("history.empty");
+        }
+
+        void ToggleInspect()
+        {
+            CustomerVisit visit = counter.Visit;
+            if (visit == null || visit.fled || visit.intent != DealIntent.Sell || !visit.bag.Contains(visit.item))
+            {
+                inspecting = false;
+                statusLabel.text = Loc.T("loupe.only");
+                return;
+            }
+
+            inspecting = !inspecting;
+            statusLabel.text = inspecting ? Loc.T("loupe.on") : Loc.T("loupe.off");
         }
 
         void Expose()
@@ -125,6 +381,166 @@ namespace Pecunia.UI
                 case OfferResult.Left: statusLabel.text = Loc.T("expose.fled"); break;
                 default: statusLabel.text = Loc.T("expose.none"); break;
             }
+        }
+
+        void NoStock()
+        {
+            if (counter.Visit == null || counter.Visit.intent != DealIntent.Request)
+                return;
+
+            basket.Clear();
+            if (counter.SayNoStock())
+                statusLabel.text = Loc.T(string.IsNullOrEmpty(counter.Visit.wantDefId) ? "nostock.wait" : "nostock.other");
+            Rebuild();
+        }
+
+        void Purchase(int offer)
+        {
+            switch (counter.BuyBasket(new List<ItemInstance>(basket), offer))
+            {
+                case OfferResult.Accepted: inspecting = false; statusLabel.text = Loc.T("deal.done"); break;
+                case OfferResult.Countered: statusLabel.text = Loc.T("deal.counter", counter.Visit.counterTotal); break;
+                case OfferResult.Left: statusLabel.text = Loc.T("deal.impatient"); break;
+                case OfferResult.NotEnoughMoney: statusLabel.text = Loc.T("deal.nomoney"); break;
+                default: statusLabel.text = Loc.T("deal.failed"); break;
+            }
+
+            Rebuild();
+        }
+
+        void Deliver(int ask)
+        {
+            switch (counter.SellBasket(new List<ItemInstance>(basket), ask))
+            {
+                case SaleResult.Sold: statusLabel.text = Loc.T("sale.sold"); break;
+                case SaleResult.Countered: statusLabel.text = Loc.T("sale.counter", counter.Visit.counterTotal); break;
+                case SaleResult.Left: statusLabel.text = Loc.T("sale.left"); break;
+                case SaleResult.Caught: statusLabel.text = Loc.T("sale.caught"); break;
+                case SaleResult.NotSuitable: statusLabel.text = Loc.T("sale.wrong"); break;
+                default: statusLabel.text = Loc.T("sale.nobody"); break;
+            }
+
+            Rebuild();
+        }
+
+        void Put(ItemInstance item)
+        {
+            if (basket.Count < BasketCells && !basket.Contains(item))
+                basket.Add(item);
+            Changed();
+        }
+
+        void Changed()
+        {
+            if (counter.Visit != null)
+                counter.Visit.counterTotal = 0;
+            Rebuild();
+        }
+
+        static bool Contains(IReadOnlyList<ItemInstance> list, ItemInstance item)
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i] == item)
+                    return true;
+            }
+
+            return false;
+        }
+
+        void Fill(RectTransform root, IReadOnlyList<ItemInstance> items, int cells, System.Action<ItemInstance> click)
+        {
+            Clear(root);
+            GameObject prefab = Resources.Load<GameObject>("UI/Slot");
+            for (int i = 0; i < cells; i++)
+            {
+                GameObject slot = prefab != null ? Instantiate(prefab) : UiParts.CreateSlot();
+                slot.transform.SetParent(root, false);
+                var back = slot.GetComponent<Image>();
+                var icon = slot.transform.Find("Icon").GetComponent<Image>();
+                var label = slot.transform.Find("Label").GetComponent<TextMeshProUGUI>();
+                if (i >= items.Count)
+                {
+                    // Порожня комірка вже намальована на панелі.
+                    back.color = new Color(0f, 0f, 0f, 0f);
+                    icon.enabled = false;
+                    label.text = "";
+                    continue;
+                }
+
+                ItemInstance item = items[i];
+                ItemDef def = counter.Def(item);
+                Color tint = RarityColor(def);
+                tint.a = 0.75f;
+                back.color = tint;
+                icon.sprite = def != null ? def.sprite : null;
+                icon.enabled = icon.sprite != null;
+                label.text = icon.enabled ? "" : ItemName(item);
+                label.overflowMode = TextOverflowModes.Ellipsis;
+
+                if (click != null)
+                {
+                    var drag = slot.AddComponent<DragItem>();
+                    drag.slot = (RectTransform)basketRoot.parent;
+                    drag.picked = () => click(item);
+                }
+                var hover = slot.AddComponent<SlotHover>();
+                hover.enter = position => ShowTip(item, position);
+                hover.exit = () => tooltip.gameObject.SetActive(false);
+            }
+        }
+
+        static Color RarityColor(ItemDef def)
+        {
+            Color[] colors =
+            {
+                new Color(0.45f, 0.45f, 0.45f), new Color(0.2f, 0.5f, 0.2f), new Color(0.18f, 0.35f, 0.65f),
+                new Color(0.45f, 0.22f, 0.6f), new Color(0.65f, 0.52f, 0.12f), new Color(0.75f, 0.38f, 0.08f)
+            };
+            return colors[def != null ? Mathf.Clamp((int)def.rarity - (int)ItemRarity.White, 0, 5) : 0];
+        }
+
+        void ShowTip(ItemInstance item, Vector2 position)
+        {
+            CustomerVisit visit = counter.Visit;
+            ItemDef def = counter.Def(item);
+            bool theirs = visit != null && visit.bag.Contains(item);
+            int step = theirs && item == visit.item ? Mathf.Min(visit.revealedFacts, Appraisal.Steps) : item.studied;
+            string color = ColorUtility.ToHtmlStringRGB(Color.Lerp(RarityColor(def), Color.white, 0.45f));
+            string text = "<b><color=#" + color + ">" + ItemName(item) + "</color></b>";
+            if (def != null)
+            {
+                text += "\n" + Loc.T("category." + (int)def.category);
+                text += "\n" + Loc.T("tip.level", def.level);
+                text += "\n" + Loc.T("tip.condition", item.condition);
+                if (Appraisal.IsGear(def))
+                {
+                    // Показники відповідають тій заточці, яку гравець бачить.
+                    int plus = step >= Appraisal.Steps ? item.plus : item.shownPlus;
+                    int stat = Appraisal.Stat(def.baseStat, plus);
+                    string key = def.category == ItemCategory.Weapon ? "tip.damage"
+                        : def.category == ItemCategory.Armor ? "tip.defense" : "tip.bonus";
+                    text += "\n" + Loc.T(key, stat, Mathf.RoundToInt(stat * 1.2f));
+                    if (step > 0)
+                        text += "\n" + Loc.T("tip.loupe", PlusText(item, step));
+                }
+
+                if (!string.IsNullOrEmpty(def.description))
+                    text += "\n<i><color=#b9b09a>" + Loc.Or("desc." + def.id, def.description) + "</color></i>";
+                text += "\n<color=#ffd45a>" + Loc.T("tip.market", counter.SuggestedPrice(item)) + "</color>";
+            }
+
+            if (theirs)
+                text += "\n" + Loc.T("tip.price", counter.AskPrice(item));
+            else if (item.buyPrice > 0)
+                text += "\n" + Loc.T("tip.paid", item.buyPrice);
+
+            tooltip.GetComponentInChildren<TextMeshProUGUI>().text = text;
+            tooltip.gameObject.SetActive(true);
+            tooltip.SetAsLastSibling();
+            // Біля правого й нижнього краю підказка відкривається в інший бік.
+            tooltip.pivot = new Vector2(position.x > Screen.width * 0.7f ? 1f : 0f, position.y < Screen.height * 0.35f ? 0f : 1f);
+            tooltip.position = position;
         }
 
         string ItemName(ItemInstance item)
@@ -151,180 +567,77 @@ namespace Pecunia.UI
             return index > 0 ? want + " " + Loc.T("rarity." + index) : want;
         }
 
-        void ToggleInspect()
+        string Request(CustomerVisit visit)
+        {
+            if (visit.intent == DealIntent.Request)
+            {
+                ItemDef wanted = string.IsNullOrEmpty(visit.wantDefId) ? null : catalog.Find(visit.wantDefId);
+                return wanted != null
+                    ? Loc.T("want.item", Loc.Or("item." + wanted.id, wanted.displayName), visit.budget)
+                    : Loc.T("want.gear", Want(visit), visit.levelMin, visit.levelMax, visit.budget);
+            }
+
+            return visit.bag.Contains(visit.item)
+                ? Loc.T("want.sell", ItemName(visit.item), visit.price)
+                : string.IsNullOrEmpty(visit.greeting) ? "" : visit.greeting;
+        }
+
+        string Info(CustomerVisit visit)
+        {
+            if (day.IsEvening)
+                return Loc.T("visit.news") + "\n" + string.Join("\n", day.News);
+            if (visit == null || visit.hero == null)
+                return Loc.T("visit.nobody");
+            if (visit.fled)
+                return Loc.T("visit.leaving", visit.hero.name);
+            if (visit.intent == DealIntent.Request || !visit.bag.Contains(visit.item))
+                return "";
+
+            int step = Mathf.Min(visit.revealedFacts, Appraisal.Steps);
+            string text = step == 0 ? Loc.T("visit.nothing") : Loc.T("visit.under", PlusText(visit.item, step));
+            return Appraisal.HasEvidence(visit.item, step) ? text + "\n" + Loc.T("visit.suspicious") : text;
+        }
+
+        int Asked()
         {
             CustomerVisit visit = counter.Visit;
-            if (visit == null || visit.fled || visit.intent != DealIntent.Sell || !visit.bag.Contains(visit.item))
+            if (visit == null || basket.Count == 0)
+                return 0;
+            if (visit.counterTotal > 0)
+                return visit.counterTotal;
+            return selling ? counter.SellTotal(basket) : counter.AskTotal(basket);
+        }
+
+        // Підсумок угоди: ринкова ціна, за скільки брав і що заробиш.
+        string Summary(int price)
+        {
+            int market = 0, paid = 0;
+            foreach (ItemInstance item in basket)
             {
-                inspecting = false;
-                statusLabel.text = Loc.T("loupe.only");
-                return;
+                market += counter.SuggestedPrice(item);
+                paid += item.buyPrice;
             }
 
-            inspecting = !inspecting;
-            statusLabel.text = inspecting ? Loc.T("loupe.on") : Loc.T("loupe.off");
+            return selling
+                ? Loc.T("total.sell", market, paid, (price - paid).ToString("+0;-0;0"))
+                : Loc.T("total.buy", market, price, (market - price).ToString("+0;-0;0"));
         }
 
-        void BuildCanvas()
+        string HeroTitle(string typeId)
         {
-            var canvasObject = new GameObject("CounterCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
-            var canvas = canvasObject.GetComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            var scaler = canvasObject.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920, 1080);
-            // На широкому чи вузькому екрані нічого не наїжджає: всі 1920×1080 завжди видно.
-            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
-
-            bool hasForest = MakeBackground(canvasObject.transform, "Backgrounds/forest");
-            var panel = CreateRect("Panel", canvasObject.transform);
-            Stretch(panel);
-            panel.gameObject.AddComponent<Image>().color = new Color(0.12f, 0.1f, 0.08f, hasForest ? 0.6f : 0.94f);
-
-            var stage = CreateRect("Stage", panel);
-            stage.anchorMin = stage.anchorMax = stage.pivot = new Vector2(0.5f, 0.5f);
-            stage.sizeDelta = new Vector2(1920f, 1080f);
-            panel = stage;
-
-            moneyLabel = CreateText("Гроші", panel, 36, TextAnchor.UpperLeft);
-            Place(moneyLabel.rectTransform, 40f, -24f, 1600f, 48f);
-
-            eventLabel = CreateText("", panel, 22, TextAnchor.UpperRight);
-            Place(eventLabel.rectTransform, 1000f, -78f, 740f, 50f);
-
-            statusLabel = CreateText("", panel, 24, TextAnchor.UpperLeft);
-            Place(statusLabel.rectTransform, 40f, -78f, 1200f, 36f);
-
-            BuildTrade(panel);
-
-            MakeButton(panel, Loc.T("btn.next"), new Vector2(40f, 36f), NextCustomer);
-            MakeButton(panel, Loc.T("btn.loupe"), new Vector2(800f, 36f), ToggleInspect);
-            MakeButton(panel, Loc.T("btn.expose"), new Vector2(1180f, 36f), Expose);
-            MakeButton(panel, Loc.T("btn.nostock"), new Vector2(420f, 36f), NoStock);
-            BuildTavern(canvasObject.transform);
-            if (debugTools)
-                MakeButton(panel, Loc.T("btn.debug"), new Vector2(1540f, 36f), () => counter.AddRandomStock());
-            BuildBanner(canvasObject.transform);
+            HeroTypeDef type = heroes != null ? heroes.Find(typeId) : null;
+            return type != null ? type.displayName : typeId;
         }
 
-        static bool MakeBackground(Transform parent, string path)
+        static string PhaseName(DayPhase phase)
         {
-            var texture = Resources.Load<Texture2D>(path);
-            if (texture == null)
-                return false;
-
-            var rect = CreateRect("Background", parent);
-            Stretch(rect);
-            rect.gameObject.AddComponent<RawImage>().texture = texture;
-            var fit = rect.gameObject.AddComponent<AspectRatioFitter>();
-            fit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
-            fit.aspectRatio = (float)texture.width / texture.height;
-            return true;
-        }
-
-        void BuildTavern(Transform canvas)
-        {
-            var root = CreateRect("Tavern", canvas);
-            Stretch(root);
-            root.gameObject.AddComponent<Image>().color = new Color(0.16f, 0.09f, 0.05f, 1f);
-            tavern = root.gameObject;
-            MakeBackground(root, "Backgrounds/tavern");
-
-            var box = CreateRect("Chat", root);
-            PlaceBottom(box, 40f, 130f, 1000f, 900f);
-            box.gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.65f);
-            box.gameObject.AddComponent<RectMask2D>();
-            chatRoot = CreateRect("Lines", box);
-            chatRoot.anchorMin = Vector2.zero;
-            chatRoot.anchorMax = new Vector2(1f, 0f);
-            chatRoot.pivot = new Vector2(0.5f, 0f);
-            chatRoot.sizeDelta = Vector2.zero;
-            AddList(chatRoot);
-            var list = chatRoot.GetComponent<VerticalLayoutGroup>();
-            list.padding = new RectOffset(20, 20, 16, 16);
-            chatRoot.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-
-            chatScroll = box.gameObject.AddComponent<ScrollRect>();
-            chatScroll.viewport = box;
-            chatScroll.content = chatRoot;
-            chatScroll.horizontal = false;
-            chatScroll.movementType = ScrollRect.MovementType.Clamped;
-            chatScroll.scrollSensitivity = 30f;
-
-            MakeButton(root, Loc.T("btn.newday"), new Vector2(40f, 40f), NextCustomer);
-            tavernButtonLabel = root.GetChild(root.childCount - 1).GetComponentInChildren<TextMeshProUGUI>();
-            tavern.SetActive(false);
-        }
-
-        void OpenTavern()
-        {
-            Clear(chatRoot);
-            chatQueue.Clear();
-            tavern.SetActive(true);
-            tavernButtonLabel.text = day.GameOver ? Loc.T("btn.restart") : Loc.T("btn.newday");
-
-            foreach (string line in day.News)
-                chatQueue.Enqueue("<color=#ffd45a>" + Loc.T("chat.news") + " " + line + "</color>");
-
-            var events = new List<ChatEvent>();
-            foreach (JournalEntry entry in counter.Journal.Entries)
-            {
-                if (entry.day != day.Day)
-                    continue;
-
-                string kind = entry.kind == "sell" ? "sold" : entry.kind == "buy" ? "bought" : entry.kind;
-                ItemDef def = catalog.Find(entry.itemDefId);
-                events.Add(new ChatEvent { kind = kind, hero = entry.heroName, item = def != null ? Loc.Or("item." + def.id, def.displayName) : Loc.T("something") });
-            }
-
-            events.AddRange(day.Outcomes);
-
-            var nicks = new List<string>();
-            foreach (HeroTypeDef type in heroes.types)
-            {
-                if (type != null && type.namePool != null)
-                    nicks.AddRange(type.namePool);
-            }
-
-            TextAsset source = Resources.Load<TextAsset>("Localization/chat_" + language);
-            var phrases = TavernChat.Parse(source != null ? source.text : string.Empty);
-            var rng = new SeededRng(System.Environment.TickCount);
-            foreach (ChatLine line in TavernChat.Build(phrases, events, nicks, rng, 24, usedPhrases))
-                chatQueue.Enqueue(line.nick.Length == 0
-                    ? "<color=#c58bff>★ " + line.text + "</color>"
-                    : "<color=#7fd0ff>" + line.nick + ":</color> " + line.text);
-
-            if (day.Upcoming != null)
-                chatQueue.Enqueue("<color=#7fd0ff>" + nicks[rng.NextIndex(nicks.Count)] + ":</color> " + Loc.T("hint." + day.Upcoming.id));
-
-            chatDelay = 0.3f;
-        }
-
-        void TickChat()
-        {
-            if (tavern == null || !tavern.activeSelf || chatQueue.Count == 0)
-                return;
-
-            chatDelay -= Time.deltaTime;
-            if (chatDelay > 0f)
-                return;
-
-            // Якщо гравець гортає старе, чат його не смикає вниз.
-            bool atBottom = chatRoot.rect.height <= ((RectTransform)chatScroll.transform).rect.height
-                || chatScroll.verticalNormalizedPosition <= 0.02f;
-            AddLine(chatRoot, chatQueue.Dequeue());
-            if (atBottom)
-            {
-                Canvas.ForceUpdateCanvases();
-                chatScroll.verticalNormalizedPosition = 0f;
-            }
-            chatDelay = UnityEngine.Random.Range(1f, 3f);
+            return Loc.T("phase." + phase.ToString().ToLowerInvariant());
         }
 
         Slider MakeSlider(Transform parent, Vector2 position)
         {
             var root = CreateRect("OfferSlider", parent);
-            PlaceBottom(root, position.x, position.y, 570f, 40f);
+            PlaceBottom(root, position.x, position.y, 360f, 24f);
             var back = root.gameObject.AddComponent<Image>();
             back.color = new Color(0.3f, 0.25f, 0.18f, 1f);
 
@@ -357,122 +670,5 @@ namespace Pecunia.UI
             rect.sizeDelta = new Vector2(width, height);
         }
 
-        void NextCustomer()
-        {
-            if (banner.activeSelf)
-                return;
-
-            if (day.IsEvening)
-            {
-                tavern.SetActive(false);
-                statusLabel.text = "";
-                if (day.GameOver)
-                {
-                    priceKey = null;
-                    CreateGame();
-                    day.CallCustomer();
-                }
-                else
-                    day.StartNextDay();
-            }
-            else if (counter.Visit != null && !counter.Visit.fled && !counter.Visit.served)
-                ShowBanner("banner.cancel");
-            else
-                Advance();
-        }
-
-        void MakeButton(Transform parent, string label, Vector2 position, UnityEngine.Events.UnityAction action)
-        {
-            var buttonObject = new GameObject(label, typeof(RectTransform), typeof(Image), typeof(Button));
-            buttonObject.transform.SetParent(parent, false);
-            var rect = buttonObject.GetComponent<RectTransform>();
-            rect.anchorMin = new Vector2(0f, 0f);
-            rect.anchorMax = new Vector2(0f, 0f);
-            rect.pivot = new Vector2(0f, 0f);
-            rect.anchoredPosition = position;
-            rect.sizeDelta = new Vector2(340f, 64f);
-            buttonObject.GetComponent<Image>().color = new Color(0.45f, 0.32f, 0.16f, 1f);
-            buttonObject.GetComponent<Button>().onClick.AddListener(action);
-            var text = CreateText(label, buttonObject.transform, 24, TextAnchor.MiddleCenter);
-            Stretch(text.rectTransform);
-        }
-
-        string HeroTitle(string typeId)
-        {
-            HeroTypeDef type = heroes != null ? heroes.Find(typeId) : null;
-            return type != null ? type.displayName : typeId;
-        }
-
-        void AddLine(Transform parent, string value)
-        {
-            var line = CreateText(value, parent, 26, TextAnchor.MiddleLeft);
-            var layout = line.gameObject.AddComponent<LayoutElement>();
-            layout.minHeight = 36f;
-        }
-
-        static void AddList(RectTransform root)
-        {
-            var layout = root.gameObject.AddComponent<VerticalLayoutGroup>();
-            layout.childAlignment = TextAnchor.UpperLeft;
-            layout.childControlWidth = true;
-            layout.childControlHeight = true;
-            layout.childForceExpandWidth = true;
-            layout.childForceExpandHeight = false;
-            layout.spacing = 4f;
-        }
-
-        static void Clear(RectTransform root)
-        {
-            for (int i = root.childCount - 1; i >= 0; i--)
-                Destroy(root.GetChild(i).gameObject);
-        }
-
-        TextMeshProUGUI CreateText(string value, Transform parent, int size, TextAnchor anchor)
-        {
-            var textObject = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
-            textObject.transform.SetParent(parent, false);
-            var text = textObject.GetComponent<TextMeshProUGUI>();
-            text.fontSize = size;
-            text.alignment = anchor == TextAnchor.UpperLeft ? TextAlignmentOptions.TopLeft
-                : anchor == TextAnchor.UpperRight ? TextAlignmentOptions.TopRight
-                : anchor == TextAnchor.MiddleLeft ? TextAlignmentOptions.Left
-                : TextAlignmentOptions.Center;
-            text.color = new Color(0.95f, 0.9f, 0.8f, 1f);
-            text.text = value;
-            return text;
-        }
-
-        static RectTransform CreateRect(string name, Transform parent)
-        {
-            var rectObject = new GameObject(name, typeof(RectTransform));
-            rectObject.transform.SetParent(parent, false);
-            return rectObject.GetComponent<RectTransform>();
-        }
-
-        static void Stretch(RectTransform rect)
-        {
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = Vector2.one;
-            rect.offsetMin = Vector2.zero;
-            rect.offsetMax = Vector2.zero;
-        }
-
-        static void Place(RectTransform rect, float x, float y, float width, float height)
-        {
-            rect.anchorMin = new Vector2(0f, 1f);
-            rect.anchorMax = new Vector2(0f, 1f);
-            rect.pivot = new Vector2(0f, 1f);
-            rect.anchoredPosition = new Vector2(x, y);
-            rect.sizeDelta = new Vector2(width, height);
-        }
-
-        static void EnsureEventSystem()
-        {
-            if (FindAnyObjectByType<EventSystem>() != null)
-                return;
-
-            var eventSystem = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
-            eventSystem.GetComponent<InputSystemUIInputModule>().AssignDefaultActions();
-        }
     }
 }

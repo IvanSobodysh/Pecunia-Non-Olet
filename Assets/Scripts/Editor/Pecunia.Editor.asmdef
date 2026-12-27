@@ -2,7 +2,9 @@
     "name": "Pecunia.Editor",
     "rootNamespace": "Pecunia.EditorTools",
     "references": [
-        "Pecunia.Game", "UnityEngine.UI"
+        "Pecunia.Game",
+        "UnityEngine.UI",
+        "Unity.TextMeshPro"
     ],
     "includePlatforms": [
         "Editor"

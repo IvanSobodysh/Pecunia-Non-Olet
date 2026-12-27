@@ -457,8 +457,17 @@ namespace Pecunia.Core
             return visit;
         }
 
-        HeroInstance MakeHero(HeroTypeDef type)
+        public HeroInstance Reserved { get; set; }
+
+        public HeroInstance MakeHero(HeroTypeDef type)
         {
+            if (Reserved != null && Reserved.typeId == type.id)
+            {
+                HeroInstance queued = Reserved;
+                Reserved = null;
+                return queued;
+            }
+
             int min = Mathf.Min(type.budgetMin, type.budgetMax);
             int max = Mathf.Max(type.budgetMin, type.budgetMax);
             int money = min >= max ? min : rng.NextInt(min, max + 1);

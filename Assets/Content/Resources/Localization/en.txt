@@ -127,3 +127,7 @@ want.item=Looking for: {0}\nBudget: about {1}
 want.gear=Looking for {0}, level {1}–{2}\nBudget: about {3}
 want.sell=Selling: {0}\nAsking: {1}
 visit.suspicious=The upgrade is painted on. Call it out!
+history.buy=Day {0}: bought "{1}" for {2} from {3}
+history.sell=Day {0}: sold "{1}" for {2} to {3}
+history.empty=No deals yet.
+total.empty=Put items on the table.
