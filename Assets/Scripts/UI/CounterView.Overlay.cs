@@ -29,6 +29,7 @@ namespace Pecunia.UI
             inspecting = false;
             tooltip.gameObject.SetActive(false);
             bannerText.text = Loc.T(key);
+            Sound(key == "banner.done" ? Sfx.DealDone : key == "banner.cancel" ? Sfx.DealCancel : Sfx.DealFail);
             bannerTimer = resultSeconds;
             banner.SetActive(true);
             banner.transform.SetAsLastSibling();
@@ -76,7 +77,10 @@ namespace Pecunia.UI
             inspecting = false;
             statusLabel.text = "";
             if (day.CanCallCustomer)
+            {
                 day.CallCustomer();
+                Sound(Sfx.Customer);
+            }
             else
             {
                 day.EndDay();
@@ -214,6 +218,7 @@ namespace Pecunia.UI
             bool atBottom = chatRoot.rect.height <= ((RectTransform)chatScroll.transform).rect.height
                 || chatScroll.verticalNormalizedPosition <= 0.02f;
             AddLine(chatRoot, chatQueue.Dequeue());
+            Sound(Sfx.Chat);
             if (atBottom)
             {
                 Canvas.ForceUpdateCanvases();

@@ -38,6 +38,7 @@ namespace Pecunia.UI
         float sun;
         int sunDay;
 
+        GameAudio sounds;
         Counter counter;
         DayCycle day;
         Sprite[] bodies = new Sprite[0];
@@ -78,6 +79,7 @@ namespace Pecunia.UI
                 return;
             }
 
+            sounds = FindAnyObjectByType<GameAudio>();
             BuildOverlay();
             day.CallCustomer();
         }
@@ -87,6 +89,7 @@ namespace Pecunia.UI
             TickChat();
             TickCustomer();
             TickSky();
+            TickMusic();
         }
 
         void CreateGame()
@@ -211,14 +214,14 @@ namespace Pecunia.UI
             offerPanel.SetActive(false);
             historyPanel.SetActive(false);
 
-            Click("Next", NextCustomer);
-            Click("DealDone", Confirm);
-            Click("Torg", () => offerPanel.SetActive(!offerPanel.activeSelf));
-            Click("Loopa", ToggleInspect);
-            Click("Ukazka", Expose);
-            Click("NoItems", NoStock);
-            Click("Inventory", () => stockPanel.SetActive(!stockPanel.activeSelf));
-            Click("Book", ToggleHistory);
+            Click("Next", Sfx.Bell, NextCustomer);
+            Click("DealDone", Sfx.Gavel, Confirm);
+            Click("Torg", Sfx.Scales, () => offerPanel.SetActive(!offerPanel.activeSelf));
+            Click("Loopa", Sfx.Loupe, ToggleInspect);
+            Click("Ukazka", Sfx.Pointer, Expose);
+            Click("NoItems", Sfx.NoStock, NoStock);
+            Click("Inventory", Sfx.Chest, () => stockPanel.SetActive(!stockPanel.activeSelf));
+            Click("Book", Sfx.Book, ToggleHistory);
             return true;
         }
 
@@ -227,7 +230,7 @@ namespace Pecunia.UI
             return scene[name].GetComponent<TextMeshProUGUI>();
         }
 
-        void Click(string name, UnityEngine.Events.UnityAction action)
+        void Click(string name, Sfx sound, UnityEngine.Events.UnityAction action)
         {
             if (!scene.TryGetValue(name, out RectTransform target))
             {
@@ -239,6 +242,7 @@ namespace Pecunia.UI
             if (button == null)
                 button = target.gameObject.AddComponent<Button>();
             button.targetGraphic = target.GetComponent<Image>();
+            button.onClick.AddListener(() => Sound(sound));
             button.onClick.AddListener(action);
         }
 
@@ -261,6 +265,22 @@ namespace Pecunia.UI
             tooltip = (RectTransform)tip.transform;
             tooltip.SetParent(canvasObject.transform, false);
             tip.SetActive(false);
+        }
+
+        void Sound(Sfx sound)
+        {
+            if (sounds != null)
+                sounds.Play(sound);
+        }
+
+        void TickMusic()
+        {
+            if (sounds == null)
+                return;
+
+            sounds.SetMusic(tavern.activeSelf ? Music.Tavern
+                : day.Phase == DayPhase.Morning ? Music.Morning
+                : day.Phase == DayPhase.Day ? Music.Day : Music.Evening);
         }
 
         void Rebuild()
@@ -303,7 +323,7 @@ namespace Pecunia.UI
             if (request)
             {
                 put = Put;
-                take = item => { basket.Remove(item); Changed(); };
+                take = item => { Sound(Sfx.Item); basket.Remove(item); Changed(); };
             }
 
             Fill(stockRoot, mine, Cells, put);
@@ -492,6 +512,7 @@ namespace Pecunia.UI
 
         void Put(ItemInstance item)
         {
+            Sound(Sfx.Item);
             if (basket.Count < BasketCells && !basket.Contains(item))
                 basket.Add(item);
             Changed();
