@@ -39,6 +39,17 @@ namespace Pecunia.UI
         int sunDay;
 
         GameAudio sounds;
+        [Header("Прапорці складу та хмаринка")]
+        [SerializeField] float flagSlide = 16f;
+        [SerializeField] float cloudFadeSeconds = 0.35f;
+
+        static readonly string[] FlagNames = { "Flag_Weapons", "Flag_Armors", "Flag_Amulets", "Flag_Resources", "Flag_Potions" };
+        readonly RectTransform[] flags = new RectTransform[5];
+        float flagBase;
+        int tab;
+        CanvasGroup cloud;
+        CustomerVisit cloudVisit;
+
         Counter counter;
         DayCycle day;
         Sprite[] bodies = new Sprite[0];
@@ -89,6 +100,8 @@ namespace Pecunia.UI
             TickChat();
             TickCustomer();
             TickSky();
+            TickFlags();
+            TickCloud();
             TickMusic();
         }
 
@@ -101,9 +114,7 @@ namespace Pecunia.UI
             counter = new Counter(catalog, heroes, rarityTable, rng, startingMoney);
             day = new DayCycle(counter, heroes, catalog, rng, customersPerDay, rent);
             day.Events = Resources.LoadAll<EventDef>("Events");
-            // Стартовий товар, щоб зранку було що продавати.
-            for (int i = 0; i < 8; i++)
-                counter.AddRandomStock();
+            counter.AddStarterStock();
             counter.Changed += Rebuild;
         }
 
@@ -163,6 +174,100 @@ namespace Pecunia.UI
             skyNext.color = new Color(1f, 1f, 1f, Mathf.Clamp01(sun - from));
         }
 
+        static int TabOf(ItemDef def)
+        {
+            if (def == null)
+                return 3;
+
+            switch (def.category)
+            {
+                case ItemCategory.Weapon: return 0;
+                case ItemCategory.Armor: return 1;
+                case ItemCategory.Trinket: return 2;
+                case ItemCategory.Consumable: return 4;
+                default: return 3;
+            }
+        }
+
+        void SetupFlags()
+        {
+            flagBase = float.MaxValue;
+            for (int i = 0; i < FlagNames.Length; i++)
+            {
+                if (!scene.TryGetValue(FlagNames[i], out flags[i]))
+                    continue;
+
+                int index = i;
+                flagBase = Mathf.Min(flagBase, flags[i].anchoredPosition.x);
+                flags[i].GetComponent<Image>().raycastTarget = true;
+                Click(FlagNames[i], Sfx.Item, () => { tab = index; Rebuild(); });
+                var hover = flags[i].gameObject.AddComponent<SlotHover>();
+                hover.enter = position => ShowHint(Loc.T("tab." + index), position);
+                hover.exit = () => tooltip.gameObject.SetActive(false);
+            }
+        }
+
+        // Вибраний прапорець висунутий і яскравий, інші заправлені й темніші.
+        void TickFlags()
+        {
+            for (int i = 0; i < flags.Length; i++)
+            {
+                if (flags[i] == null)
+                    continue;
+
+                Vector2 position = flags[i].anchoredPosition;
+                position.x = Mathf.MoveTowards(position.x, flagBase + (i == tab ? flagSlide : 0f), Time.deltaTime * 120f);
+                flags[i].anchoredPosition = position;
+                flags[i].GetComponent<Image>().color = i == tab ? Color.white : new Color(0.6f, 0.6f, 0.6f, 1f);
+            }
+        }
+
+        void ToggleStock()
+        {
+            bool open = !stockPanel.activeSelf;
+            stockPanel.SetActive(open);
+            foreach (RectTransform flag in flags)
+            {
+                if (flag != null)
+                    flag.gameObject.SetActive(open);
+            }
+        }
+
+        void ShowHint(string text, Vector2 position)
+        {
+            tooltip.GetComponentInChildren<TextMeshProUGUI>().text = text;
+            tooltip.gameObject.SetActive(true);
+            tooltip.SetAsLastSibling();
+            tooltip.pivot = new Vector2(0f, 1f);
+            tooltip.position = position;
+        }
+
+        // Хмаринка плавно з'являється з новим клієнтом і тане після угоди.
+        void TickCloud()
+        {
+            if (cloud == null)
+            {
+                GameObject card = scene["HeroCard"].gameObject;
+                cloud = card.GetComponent<CanvasGroup>();
+                if (cloud == null)
+                    cloud = card.AddComponent<CanvasGroup>();
+                cloud.blocksRaycasts = false;
+                cloud.alpha = 0f;
+                card.SetActive(true);
+            }
+
+            CustomerVisit visit = day.IsEvening ? null : counter.Visit;
+            if (visit != cloudVisit)
+            {
+                cloudVisit = visit;
+                cloud.alpha = 0f;
+            }
+
+            bool talking = visit != null && !visit.fled && !visit.served && !banner.activeSelf;
+            cloud.alpha = Mathf.MoveTowards(cloud.alpha, talking ? 1f : 0f,
+                Time.deltaTime / Mathf.Max(0.01f, cloudFadeSeconds));
+        }
+
         bool Bind()
         {
             scene = new Dictionary<string, RectTransform>();
@@ -197,7 +302,7 @@ namespace Pecunia.UI
             moneyLabel = Label("MoneyText");
             queueLabel = Label("QueueText");
             rentLabel = Label("RentText");
-            Label("PlayerTitle").text = Loc.T("title.stock");
+            SetupFlags();
             for (int i = 1; scene.ContainsKey("Point" + i); i++)
                 queuePoints.Add(scene["Point" + i]);
 
@@ -220,7 +325,7 @@ namespace Pecunia.UI
             Click("Loopa", Sfx.Loupe, ToggleInspect);
             Click("Ukazka", Sfx.Pointer, Expose);
             Click("NoItems", Sfx.NoStock, NoStock);
-            Click("Inventory", Sfx.Chest, () => stockPanel.SetActive(!stockPanel.activeSelf));
+            Click("Inventory", Sfx.Chest, ToggleStock);
             Click("Book", Sfx.Book, ToggleHistory);
             return true;
         }
@@ -278,9 +383,7 @@ namespace Pecunia.UI
             if (sounds == null)
                 return;
 
-            sounds.SetMusic(tavern.activeSelf ? Music.Tavern
-                : day.Phase == DayPhase.Morning ? Music.Morning
-                : day.Phase == DayPhase.Day ? Music.Day : Music.Evening);
+            sounds.SetMusic(tavern.activeSelf ? Music.Tavern : Music.Forest);
         }
 
         void Rebuild()
@@ -314,7 +417,7 @@ namespace Pecunia.UI
             var mine = new List<ItemInstance>();
             for (int i = counter.Stock.Items.Count - 1; i >= 0 && mine.Count < Cells; i--)
             {
-                if (!basket.Contains(counter.Stock.Items[i]))
+                if (!basket.Contains(counter.Stock.Items[i]) && TabOf(counter.Def(counter.Stock.Items[i])) == tab)
                     mine.Add(counter.Stock.Items[i]);
             }
 
@@ -326,6 +429,7 @@ namespace Pecunia.UI
                 take = item => { Sound(Sfx.Item); basket.Remove(item); Changed(); };
             }
 
+            Label("PlayerTitle").text = Loc.T("tab." + tab);
             Fill(stockRoot, mine, Cells, put);
             Fill(heroRoot, theirs, Cells, null);
             // На столі лише викладені речі, того ж розміру, що й в інвентарі.
@@ -335,8 +439,11 @@ namespace Pecunia.UI
             heroTitle.text = here ? visit.hero.name : "";
             heroName.text = here ? visit.hero.name : "";
             heroClass.text = here ? HeroTitle(visit.hero.typeId) : "";
-            heroWant.text = here ? Request(visit) : "";
-            infoLabel.text = here ? Info(visit) : "";
+            if (here && !visit.served)
+            {
+                heroWant.text = Request(visit);
+                infoLabel.text = Info(visit);
+            }
             eventLabel.text = day.Current != null ? Loc.T("news.event", Loc.T("event." + day.Current.id)) : "";
             timeLabel.text = day.Day + " · " + PhaseName(day.Phase);
             moneyLabel.text = counter.Money.ToString();

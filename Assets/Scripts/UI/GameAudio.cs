@@ -9,7 +9,7 @@ namespace Pecunia.UI
         DealDone, DealCancel, DealFail, Customer, Chat
     }
 
-    public enum Music { Morning, Day, Evening, Tavern }
+    public enum Music { Forest, Tavern }
 
     // Усі звуки налаштовуються в Inspector. Порожнє поле означає тишу.
     public sealed class GameAudio : MonoBehaviour
@@ -28,9 +28,9 @@ namespace Pecunia.UI
         public float fadeSeconds = 2f;
 
         [Header("Музика")]
-        public Cue morning = new Cue();
-        public Cue day = new Cue();
-        public Cue evening = new Cue();
+        // Уже призначена "ранкова" доріжка переїжджає сюди сама.
+        [UnityEngine.Serialization.FormerlySerializedAs("morning")]
+        public Cue forest = new Cue();
         public Cue tavern = new Cue();
 
         [Header("Предмети на прилавку")]
@@ -68,16 +68,11 @@ namespace Pecunia.UI
 
         public void SetMusic(Music music)
         {
-            Cue cue = music == Music.Morning ? morning : music == Music.Day ? day
-                : music == Music.Evening ? evening : tavern;
+            Cue cue = music == Music.Forest ? forest : tavern;
             if (cue == playing || musicA == null || musicB == null)
                 return;
 
             playing = cue;
-            // Та сама доріжка на дві пори дня не починається заново.
-            if (current != null && current.clip == cue.clip)
-                return;
-
             current = current == musicA ? musicB : musicA;
             current.clip = cue.clip;
             current.loop = true;

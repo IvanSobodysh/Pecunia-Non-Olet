@@ -102,6 +102,26 @@ namespace Pecunia.Core
             Present(visit);
         }
 
+        // Асортимент крамниці початкового рівня: увесь сірий товар 1–3 рівнів.
+        public void AddStarterStock()
+        {
+            foreach (ItemDef def in catalog.items)
+            {
+                if (def == null || def.rarity != ItemRarity.White || def.level > 3)
+                    continue;
+
+                int copies = def.category == ItemCategory.Consumable ? 3
+                    : def.category == ItemCategory.Armor ? 2
+                    : Appraisal.IsGear(def) ? 1 : rng.NextInt(1, 5);
+                for (int i = 0; i < copies; i++)
+                {
+                    // Закупівельна ціна, від якої рахується прибуток.
+                    int cost = Mathf.Max(1, Mathf.RoundToInt(Appraisal.Value(def, 100, 0) * 0.4f));
+                    Stock.Add(ItemFactory.Create(def, 100, cost));
+                }
+            }
+        }
+
         public void Present(CustomerVisit visit)
         {
             Visit = visit;
