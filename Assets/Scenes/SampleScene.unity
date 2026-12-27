@@ -7520,7 +7520,7 @@ MonoBehaviour:
   sfxVolume: 1
   fadeSeconds: 2
   morning:
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: 4f9b47c531f61b540bb9c5722022dc64, type: 3}
     volume: 1
   day:
     clip: {fileID: 0}
@@ -7529,34 +7529,34 @@ MonoBehaviour:
     clip: {fileID: 0}
     volume: 1
   tavern:
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: 1ec9d2ecfcf3aab49b19405f5e290cd5, type: 3}
     volume: 1
   bell:
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: 897a72c42d6bb674f81f8d023d8ea0aa, type: 3}
     volume: 1
   gavel:
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: b338c3841f8c1084ea3e3d87a8d71364, type: 3}
     volume: 1
   scales:
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: 2be3086648d14264e8bbd20bef287b58, type: 3}
     volume: 1
   loupe:
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: 4fa39087947241442923ac2267b47bc0, type: 3}
     volume: 1
   pointer:
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: cf64169c703d44b4e9abb67a47bc675d, type: 3}
     volume: 1
   noStock:
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: a53a96b8f90778a4690dd1ac54ef81f6, type: 3}
     volume: 1
   chest:
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: 3522e19c3ed9bfd469a76204eb448f22, type: 3}
     volume: 1
   book:
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: fff838261871dc0408fec9b167be2355, type: 3}
     volume: 1
   item:
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: 71ae7dc5581896d4a82dbc9216f84bc9, type: 3}
     volume: 1
   dealDone:
     clip: {fileID: 0}
@@ -10787,5 +10787,5 @@ SceneRoots:
   - {fileID: 890584273}
   - {fileID: 1019412055}
   - {fileID: 1002075397}
-  - {fileID: 940978921}
   - {fileID: 972157811}
+  - {fileID: 940978921}
