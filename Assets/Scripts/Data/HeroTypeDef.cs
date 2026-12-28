@@ -31,6 +31,8 @@ namespace Pecunia.Data
         public int levelMin = 1;
         public int levelMax = 10;
         public int minCondition;
+        [Tooltip("Шанс попросити щось інше, якщо першого товару немає.")]
+        [Range(0f, 1f)] public float secondWishChance = 0.5f;
         public string[] namePool = System.Array.Empty<string>();
     }
 }

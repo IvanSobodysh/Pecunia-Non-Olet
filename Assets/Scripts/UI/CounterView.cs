@@ -102,6 +102,7 @@ namespace Pecunia.UI
             TickSky();
             TickFlags();
             TickCloud();
+            TickDialog();
             TickMusic();
         }
 
@@ -263,7 +264,7 @@ namespace Pecunia.UI
                 cloud.alpha = 0f;
             }
 
-            bool talking = visit != null && !visit.fled && !visit.served && !banner.activeSelf;
+            bool talking = visit != null && !banner.activeSelf;
             cloud.alpha = Mathf.MoveTowards(cloud.alpha, talking ? 1f : 0f,
                 Time.deltaTime / Mathf.Max(0.01f, cloudFadeSeconds));
         }
@@ -319,9 +320,10 @@ namespace Pecunia.UI
             offerPanel.SetActive(false);
             historyPanel.SetActive(false);
 
+            SetupDialog();
             Click("Next", Sfx.Bell, NextCustomer);
             Click("DealDone", Sfx.Gavel, Confirm);
-            Click("Torg", Sfx.Scales, () => offerPanel.SetActive(!offerPanel.activeSelf));
+            Click("Torg", Sfx.Scales, ToggleScales);
             Click("Loopa", Sfx.Loupe, ToggleInspect);
             Click("Ukazka", Sfx.Pointer, Expose);
             Click("NoItems", Sfx.NoStock, NoStock);
@@ -435,14 +437,14 @@ namespace Pecunia.UI
             // На столі лише викладені речі, того ж розміру, що й в інвентарі.
             Fill(basketRoot, basket, basket.Count, take);
 
-            heroPanel.SetActive(here);
-            heroTitle.text = here ? visit.hero.name : "";
-            heroName.text = here ? visit.hero.name : "";
-            heroClass.text = here ? HeroTitle(visit.hero.typeId) : "";
+            heroPanel.SetActive(visit != null);
+            heroTitle.text = visit != null ? visit.hero.name : "";
+            heroName.text = visit != null ? visit.hero.name : "";
+            heroClass.text = visit != null ? HeroTitle(visit.hero.typeId) : "";
             if (here && !visit.served)
             {
-                heroWant.text = Request(visit);
-                infoLabel.text = Info(visit);
+                // Без панелі запиту інформація лишається на старому місці.
+                infoLabel.text = requestPanel == null ? Request(visit) + " " + Info(visit) : "";
             }
             eventLabel.text = day.Current != null ? Loc.T("news.event", Loc.T("event." + day.Current.id)) : "";
             timeLabel.text = day.Day + " · " + PhaseName(day.Phase);
@@ -450,7 +452,7 @@ namespace Pecunia.UI
             queueLabel.text = day.Served + "/" + day.CustomersToday;
             rentLabel.text = day.Rent.ToString();
 
-            ShowFigure(heroSpot, here ? visit.hero : null);
+            ShowFigure(heroSpot, visit != null ? visit.hero : null);
             ShowQueue();
             RefreshOffer();
         }
@@ -563,39 +565,72 @@ namespace Pecunia.UI
             }
 
             inspecting = !inspecting;
+            if (inspecting && !saidLoupe)
+            {
+                saidLoupe = true;
+                HeroTypeDef type = heroes.Find(visit.hero.typeId);
+                React(null, !Appraisal.IsFake(visit.item) ? "loupe_ok"
+                    : type != null && type.plantsFakes ? "loupe_nervous" : "loupe_unsure");
+            }
             statusLabel.text = inspecting ? Loc.T("loupe.on") : Loc.T("loupe.off");
         }
 
         void Expose()
         {
+            CustomerVisit visit = counter.Visit;
+            HeroTypeDef type = visit != null && visit.hero != null ? heroes.Find(visit.hero.typeId) : null;
             switch (counter.Expose())
             {
-                case OfferResult.Accepted: statusLabel.text = Loc.T("expose.ok", counter.Visit.price); break;
-                case OfferResult.Countered: statusLabel.text = Loc.T("expose.offended"); break;
-                case OfferResult.Left: statusLabel.text = Loc.T("expose.fled"); break;
+                case OfferResult.Accepted:
+                    React("seller.expose", type != null && type.plantsFakes ? "ultimatum" : "exposed");
+                    break;
+                case OfferResult.Countered: React(null, "offended"); break;
+                case OfferResult.Left: saidGoodbye = true; React("seller.expose", "grab"); break;
                 default: statusLabel.text = Loc.T("expose.none"); break;
             }
         }
 
         void NoStock()
         {
-            if (counter.Visit == null || counter.Visit.intent != DealIntent.Request)
+            CustomerVisit visit = counter.Visit;
+            if (visit == null || visit.fled || visit.served || visit.intent != DealIntent.Request)
                 return;
 
             basket.Clear();
-            if (counter.SayNoStock())
-                statusLabel.text = Loc.T(string.IsNullOrEmpty(counter.Visit.wantDefId) ? "nostock.wait" : "nostock.other");
+            bool stays = counter.SayNoStock();
+            saidGoodbye = !stays;
+            React("seller.nostock", !stays ? "nostock_leave"
+                : string.IsNullOrEmpty(visit.wantDefId) ? "wish_gear" : "wish_item");
             Rebuild();
+        }
+
+        void ToggleScales()
+        {
+            offerPanel.SetActive(!offerPanel.activeSelf);
+            if (offerPanel.activeSelf && !saidHaggle && basket.Count > 0)
+            {
+                saidHaggle = true;
+                React(null, "haggle_start");
+            }
         }
 
         void Purchase(int offer)
         {
+            bool bargaining = offerPanel.activeSelf;
+            var words = talkVisit != null ? Words(talkVisit) : null;
+            if (words != null)
+                words["price"] = offer.ToString();
+            statusLabel.text = "";
             switch (counter.BuyBasket(new List<ItemInstance>(basket), offer))
             {
-                case OfferResult.Accepted: inspecting = false; statusLabel.text = Loc.T("deal.done"); break;
-                case OfferResult.Countered: statusLabel.text = Loc.T("deal.counter", counter.Visit.counterTotal); break;
-                case OfferResult.Left: statusLabel.text = Loc.T("deal.impatient"); break;
-                case OfferResult.NotEnoughMoney: statusLabel.text = Loc.T("deal.nomoney"); break;
+                case OfferResult.Accepted: inspecting = false; break;
+                case OfferResult.Countered:
+                    var reply = Words(talkVisit);
+                    React(bargaining ? "seller.offer" : null, null, words);
+                    Enqueue(false, "counter", talkVisit, reply);
+                    break;
+                case OfferResult.Left: saidGoodbye = true; React(null, "angry_leave"); break;
+                case OfferResult.NotEnoughMoney: React("seller.nomoney", null); break;
                 default: statusLabel.text = Loc.T("deal.failed"); break;
             }
 
@@ -604,13 +639,21 @@ namespace Pecunia.UI
 
         void Deliver(int ask)
         {
+            statusLabel.text = "";
+            var words = talkVisit != null ? Words(talkVisit) : null;
+            if (words != null)
+                words["price"] = ask.ToString();
             switch (counter.SellBasket(new List<ItemInstance>(basket), ask))
             {
-                case SaleResult.Sold: statusLabel.text = Loc.T("sale.sold"); break;
-                case SaleResult.Countered: statusLabel.text = Loc.T("sale.counter", counter.Visit.counterTotal); break;
-                case SaleResult.Left: statusLabel.text = Loc.T("sale.left"); break;
-                case SaleResult.Caught: statusLabel.text = Loc.T("sale.caught"); break;
-                case SaleResult.NotSuitable: statusLabel.text = Loc.T("sale.wrong"); break;
+                case SaleResult.Sold: break;
+                case SaleResult.Countered:
+                    var reply = Words(talkVisit);
+                    React("seller.offer", null, words);
+                    Enqueue(false, "too_expensive", talkVisit, reply);
+                    break;
+                case SaleResult.Left: saidGoodbye = true; React(null, "angry_leave"); break;
+                case SaleResult.Caught: saidGoodbye = true; React(null, "caught"); break;
+                case SaleResult.NotSuitable: React(null, "wrong"); break;
                 default: statusLabel.text = Loc.T("sale.nobody"); break;
             }
 
@@ -768,7 +811,7 @@ namespace Pecunia.UI
             {
                 ItemDef wanted = string.IsNullOrEmpty(visit.wantDefId) ? null : catalog.Find(visit.wantDefId);
                 return wanted != null
-                    ? Loc.T("want.item", Loc.Or("item." + wanted.id, wanted.displayName), visit.budget)
+                    ? Loc.T("want.item", Loc.Or("item." + wanted.id, wanted.displayName), visit.budget, Mathf.Max(1, visit.wantCount))
                     : Loc.T("want.gear", Want(visit), visit.levelMin, visit.levelMax, visit.budget);
             }
 

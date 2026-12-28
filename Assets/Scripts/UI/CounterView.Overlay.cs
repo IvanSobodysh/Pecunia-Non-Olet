@@ -55,7 +55,9 @@ namespace Pecunia.UI
             CustomerVisit visit = counter.Visit;
             if (visit != null && (visit.fled || visit.served))
             {
-                ShowBanner(visit.served ? "banner.done" : "banner.fail");
+                // Спершу репліки прощання, потім напис.
+                if (visit == talkVisit && SayGoodbye(visit))
+                    ShowBanner(visit.served ? "banner.done" : cancelled ? "banner.cancel" : "banner.fail");
                 return;
             }
 
@@ -107,7 +109,11 @@ namespace Pecunia.UI
                     day.StartNextDay();
             }
             else if (counter.Visit != null && !counter.Visit.fled && !counter.Visit.served)
-                ShowBanner("banner.cancel");
+            {
+                cancelled = true;
+                counter.Visit.fled = true;
+                Rebuild();
+            }
             else
                 Advance();
         }

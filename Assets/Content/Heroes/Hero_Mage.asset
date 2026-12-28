@@ -33,6 +33,7 @@ MonoBehaviour:
   levelMin: 3
   levelMax: 8
   minCondition: 40
+  secondWishChance: 0.75
   namePool:
   - Magozavr
   - _sssDONsss_

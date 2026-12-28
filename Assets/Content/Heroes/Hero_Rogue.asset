@@ -33,6 +33,7 @@ MonoBehaviour:
   levelMin: 2
   levelMax: 6
   minCondition: 0
+  secondWishChance: 0.3
   namePool:
   - Nai6ator
   - default5819

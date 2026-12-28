@@ -33,6 +33,7 @@ MonoBehaviour:
   levelMin: 7
   levelMax: 10
   minCondition: 60
+  secondWishChance: 0.5
   namePool:
   - mi$ter_killer
   - LEGENDA_

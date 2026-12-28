@@ -33,6 +33,7 @@ MonoBehaviour:
   levelMin: 3
   levelMax: 7
   minCondition: 50
+  secondWishChance: 0.6
   namePool:
   - Paladin228
   - -=DED=-

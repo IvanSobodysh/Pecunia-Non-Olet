@@ -41,6 +41,7 @@ namespace Pecunia.Core
         public int levelMin;
         public int levelMax = 10;
         public string wantDefId;
+        public int wantCount = 1;
         public System.Collections.Generic.List<ItemInstance> shelf = new System.Collections.Generic.List<ItemInstance>();
         public int counterTotal;
         public System.Collections.Generic.List<ItemInstance> bag = new System.Collections.Generic.List<ItemInstance>();

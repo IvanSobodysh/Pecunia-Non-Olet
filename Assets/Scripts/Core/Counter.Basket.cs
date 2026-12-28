@@ -127,6 +127,10 @@ namespace Pecunia.Core
                     return SaleResult.NotSuitable;
             }
 
+            // Конкретний товар беруть рівно стільки штук, скільки просили.
+            if (!string.IsNullOrEmpty(visit.wantDefId) && basket.Count != Mathf.Max(1, visit.wantCount))
+                return SaleResult.NotSuitable;
+
             int suggested = SellTotal(basket);
             foreach (ItemInstance item in basket)
             {

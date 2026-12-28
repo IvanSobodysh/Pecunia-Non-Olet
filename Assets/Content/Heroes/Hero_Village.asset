@@ -33,6 +33,7 @@ MonoBehaviour:
   levelMin: 1
   levelMax: 3
   minCondition: 0
+  secondWishChance: 0.4
   namePool:
   - SEREGA_
   - =VECTOR=

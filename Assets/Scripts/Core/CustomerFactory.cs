@@ -208,7 +208,8 @@ namespace Pecunia.Core
 
             string wanted = Specific(want) ? PickWanted(want, inStock, null) : null;
             ItemDef sample = wanted != null ? items.Find(wanted) : inStock ?? Sample(type, want);
-            int price = sample != null ? PriceOf(sample, 100, 0) : 50;
+            int count = wanted != null ? rng.NextInt(1, 4) : 1;
+            int price = (sample != null ? PriceOf(sample, 100, 0) : 50) * count;
 
             HeroInstance hero = MakeHero(type);
             return new CustomerVisit
@@ -223,7 +224,8 @@ namespace Pecunia.Core
                 budget = Mathf.Max(10, Mathf.RoundToInt(price * rng.NextInt(100, 161) / 1000f) * 10),
                 patience = Mathf.Max(5f, type.waitSeconds),
                 patienceMax = Mathf.Max(5f, type.waitSeconds),
-                wantDefId = wanted
+                wantDefId = wanted,
+                wantCount = count
             };
         }
 
@@ -326,14 +328,53 @@ namespace Pecunia.Core
             return picked != null ? picked.id : null;
         }
 
-        public bool AskForOther(CustomerVisit visit)
+        // Друге бажання: найчастіше зілля чи ресурси, інколи інше спорядження.
+        public bool NewWish(CustomerVisit visit, HeroTypeDef type, Inventory stock)
         {
-            string other = PickWanted(visit.wantCategory, null, visit.wantDefId);
-            if (other == null)
+            ItemCategory old = visit.wantCategory;
+            if (rng.NextFloat() < 0.65f)
+            {
+                ItemCategory category = rng.NextFloat() < 0.7f ? ItemCategory.Consumable : ItemCategory.Material;
+                ItemDef onShelf = null;
+                for (int i = 0; stock != null && i < stock.Items.Count && onShelf == null; i++)
+                {
+                    ItemDef def = items.Find(stock.Items[i].defId);
+                    if (def != null && def.category == category && def.id != visit.wantDefId)
+                        onShelf = def;
+                }
+
+                string id = PickWanted(category, onShelf, visit.wantDefId);
+                ItemDef wanted = id != null ? items.Find(id) : null;
+                if (wanted == null)
+                    return false;
+
+                visit.wantCategory = category;
+                visit.wantDefId = id;
+                visit.wantCount = rng.NextInt(1, 4);
+                visit.budget = Budget(PriceOf(wanted, 100, 0) * visit.wantCount);
+                return true;
+            }
+
+            ItemCategory[] gear = { ItemCategory.Weapon, ItemCategory.Armor, ItemCategory.Trinket };
+            ItemCategory next = gear[rng.NextIndex(gear.Length)];
+            if (next == old)
+                next = gear[((int)next + 1) % gear.Length];
+            ItemDef sample = Sample(type, next);
+            if (sample == null)
                 return false;
 
-            visit.wantDefId = other;
+            visit.wantCategory = next;
+            visit.wantDefId = null;
+            visit.wantCount = 1;
+            visit.levelMin = type.levelMin;
+            visit.levelMax = type.levelMax;
+            visit.budget = Budget(PriceOf(sample, 100, 0));
             return true;
+        }
+
+        int Budget(int price)
+        {
+            return Mathf.Max(10, Mathf.RoundToInt(price * rng.NextInt(100, 161) / 1000f) * 10);
         }
 
         public ItemDef Find(string id)

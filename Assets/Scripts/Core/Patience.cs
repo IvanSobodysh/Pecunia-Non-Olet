@@ -45,8 +45,9 @@ namespace Pecunia.Core
 
             bool gone = Patience.Hurt(visit, Patience.NoStock) || visit.asked;
             visit.asked = true;
-            if (!gone && !string.IsNullOrEmpty(visit.wantDefId))
-                gone = !factory.AskForOther(visit);
+            HeroTypeDef type = visit.hero != null ? factory.FindHero(visit.hero.typeId) : null;
+            if (!gone && type != null)
+                gone = rng.NextFloat() >= type.secondWishChance || !factory.NewWish(visit, type, Stock);
 
             visit.counterTotal = 0;
             visit.fled = gone;
