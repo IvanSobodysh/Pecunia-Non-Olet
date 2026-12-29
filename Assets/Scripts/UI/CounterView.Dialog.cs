@@ -116,6 +116,17 @@ namespace Pecunia.UI
                 ? (string.IsNullOrEmpty(visit.wantDefId) ? "greet_gear" : "greet_item")
                 : string.IsNullOrEmpty(visit.greeting) ? "greet_sell" : "greet_return";
             React(null, key);
+            // Ставлення героя чути ще до запиту.
+            HeroInstance hero = visit.hero;
+            string mood = hero.jerk ? "mood_jerk" : hero.trust >= 70 ? "mood_high" : hero.trust <= 30 ? "mood_low" : null;
+            if (mood != null)
+            {
+                var greeting = new List<Speech>(speeches);
+                speeches.Clear();
+                Enqueue(false, mood, visit, Words(visit));
+                foreach (Speech speech in greeting)
+                    speeches.Enqueue(speech);
+            }
         }
 
         void TickDialog()

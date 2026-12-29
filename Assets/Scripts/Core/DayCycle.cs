@@ -34,7 +34,9 @@ namespace Pecunia.Core
         public EventDef Upcoming { get; private set; }
         int eventDaysLeft;
 
-        public int CustomersToday => Mathf.Max(1, Mathf.RoundToInt(CustomersPerDay * (Current != null ? Current.customers : 1f)));
+        int morningRating = 50;
+        public int CustomersToday => Mathf.Max(1, Mathf.RoundToInt(CustomersPerDay
+            * (Current != null ? Current.customers : 1f) * Reputation.TrafficFactor(morningRating)));
 
         // Подію обирають напередодні, щоб таверна могла натякнути.
         void PlanEvent()
@@ -131,6 +133,7 @@ namespace Pecunia.Core
 
             Day++;
             Served = 0;
+            morningRating = counter.Rating;
             heroesBack = false;
             news.Clear();
             Outcomes.Clear();
@@ -191,6 +194,12 @@ namespace Pecunia.Core
 
             string kind = !survived ? (junk ? "junk" : "died") : (junk ? "survived" : "win");
             news.Add(Loc.T("news." + kind, trip.hero.name, item));
+            if (survived && Appraisal.IsFake(trip.item))
+            {
+                // Намальована заточка розкривається в бою.
+                counter.Trust(trip.hero, Reputation.Cheated);
+                news.Add(Loc.T("news.cheated", trip.hero.name));
+            }
             Outcomes.Add(new ChatEvent
             {
                 kind = kind,

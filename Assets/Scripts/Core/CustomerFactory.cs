@@ -79,6 +79,16 @@ namespace Pecunia.Core
                 return null;
 
             int condition = type.plantsFakes ? rng.NextInt(20, 46) : rng.NextInt(40, 101);
+            // Добра репутація приносить кращий товар, погана — пошарпаний.
+            if (Rating > 65 && rng.NextFloat() < 0.35f)
+            {
+                ItemDef better = PickWeighted(items.items);
+                if (better != null && better.rarity > def.rarity)
+                    def = better;
+            }
+            else if (Rating < 35)
+                condition = Mathf.Max(5, condition - 15);
+
             CustomerVisit visit = CreateSale(type, def, Condition(condition));
             Disguise(type, def, visit);
             ApplyEventPrice(def, visit);
@@ -248,6 +258,8 @@ namespace Pecunia.Core
 
         public EventDef ActiveEvent { get; set; }
         readonly List<HeroInstance> known = new List<HeroInstance>();
+        public IReadOnlyList<HeroInstance> Known => known;
+        public int Rating { get; set; } = 50;
 
         int Condition(int value)
         {
@@ -513,7 +525,7 @@ namespace Pecunia.Core
             int max = Mathf.Max(type.budgetMin, type.budgetMax);
             int money = min >= max ? min : rng.NextInt(min, max + 1);
             // Старі знайомі повертаються з тим самим ім'ям і виглядом.
-            if (rng.NextFloat() < 0.4f)
+            if (rng.NextFloat() < 0.55f)
             {
                 List<HeroInstance> regulars = known.FindAll(h => h.alive && h.typeId == type.id);
                 if (regulars.Count > 0)
@@ -539,8 +551,13 @@ namespace Pecunia.Core
                 name = name,
                 money = Mathf.Max(0, money),
                 alive = true,
-                look = rng.NextInt(0, 1000000)
+                look = rng.NextInt(0, 1000000),
+                trust = rng.NextInt(40, 61)
             };
+            // Дехто гніда від народження.
+            hero.jerk = rng.NextFloat() < 0.12f;
+            if (hero.jerk)
+                hero.trust = 25;
             known.Add(hero);
             return hero;
         }

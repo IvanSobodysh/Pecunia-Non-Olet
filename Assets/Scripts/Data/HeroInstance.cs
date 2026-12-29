@@ -9,8 +9,10 @@ namespace Pecunia.Data
         public string typeId;
         public string name;
         public int money;
-        public int trust;
         public bool alive = true;
         public int look;
+        public int trust = 50;
+        public bool jerk;
+        public bool marked;
     }
 }

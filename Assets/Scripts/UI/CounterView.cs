@@ -329,6 +329,9 @@ namespace Pecunia.UI
             Click("NoItems", Sfx.NoStock, NoStock);
             Click("Inventory", Sfx.Chest, ToggleStock);
             Click("Book", Sfx.Book, ToggleHistory);
+            // Клац по імені героя ставить або знімає позначку «гівнюк».
+            heroName.raycastTarget = true;
+            Click("HeroName", Sfx.Item, ToggleMark);
             return true;
         }
 
@@ -348,7 +351,7 @@ namespace Pecunia.UI
             var button = target.GetComponent<Button>();
             if (button == null)
                 button = target.gameObject.AddComponent<Button>();
-            button.targetGraphic = target.GetComponent<Image>();
+            button.targetGraphic = target.GetComponent<Graphic>();
             button.onClick.AddListener(() => Sound(sound));
             button.onClick.AddListener(action);
         }
@@ -439,14 +442,15 @@ namespace Pecunia.UI
 
             heroPanel.SetActive(visit != null);
             heroTitle.text = visit != null ? visit.hero.name : "";
-            heroName.text = visit != null ? visit.hero.name : "";
-            heroClass.text = visit != null ? HeroTitle(visit.hero.typeId) : "";
+            heroName.text = visit != null ? (visit.hero.marked ? "✖ " : "") + visit.hero.name : "";
+            heroClass.text = visit != null ? HeroTitle(visit.hero.typeId) + " · " + Loc.T("trust", visit.hero.trust) : "";
             if (here && !visit.served)
             {
                 // Без панелі запиту інформація лишається на старому місці.
                 infoLabel.text = requestPanel == null ? Request(visit) + " " + Info(visit) : "";
             }
-            eventLabel.text = day.Current != null ? Loc.T("news.event", Loc.T("event." + day.Current.id)) : "";
+            eventLabel.text = Loc.T("rating", counter.Rating)
+                + (day.Current != null ? "   " + Loc.T("news.event", Loc.T("event." + day.Current.id)) : "");
             timeLabel.text = day.Day + " · " + PhaseName(day.Phase);
             moneyLabel.text = counter.Money.ToString();
             queueLabel.text = day.Served + "/" + day.CustomersToday;
@@ -536,9 +540,46 @@ namespace Pecunia.UI
                 Purchase(price);
         }
 
+        string People()
+        {
+            var jerks = new List<string>();
+            var friends = new List<string>();
+            foreach (HeroInstance hero in counter.Regulars)
+            {
+                if (hero.marked)
+                    jerks.Add(hero.name + " (" + hero.trust + ")" + (hero.alive ? "" : " †"));
+                else if (hero.alive && hero.trust >= 65)
+                    friends.Add(hero.name + " (" + hero.trust + ")");
+            }
+
+            return Loc.T("book.jerks") + "\n" + (jerks.Count > 0 ? string.Join(", ", jerks) : "—")
+                + "\n\n" + Loc.T("book.friends") + "\n" + (friends.Count > 0 ? string.Join(", ", friends) : "—");
+        }
+
+        void ToggleMark()
+        {
+            CustomerVisit visit = counter.Visit;
+            if (visit == null || visit.hero == null)
+                return;
+
+            visit.hero.marked = !visit.hero.marked;
+            statusLabel.text = Loc.T(visit.hero.marked ? "mark.on" : "mark.off", visit.hero.name);
+            Rebuild();
+        }
+
+        // Книга гортається: угоди, потім знайомі, потім закривається.
+        int bookPage;
+
         void ToggleHistory()
         {
-            historyPanel.SetActive(!historyPanel.activeSelf);
+            bookPage = historyPanel.activeSelf ? bookPage + 1 : 0;
+            historyPanel.SetActive(bookPage < 2);
+            if (bookPage == 1)
+            {
+                historyLabel.text = People();
+                return;
+            }
+
             var lines = new List<string>();
             for (int i = counter.Journal.Entries.Count - 1; i >= 0 && lines.Count < 14; i--)
             {

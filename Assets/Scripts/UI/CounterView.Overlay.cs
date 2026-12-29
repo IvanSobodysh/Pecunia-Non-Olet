@@ -111,8 +111,7 @@ namespace Pecunia.UI
             else if (counter.Visit != null && !counter.Visit.fled && !counter.Visit.served)
             {
                 cancelled = true;
-                counter.Visit.fled = true;
-                Rebuild();
+                counter.Cancel();
             }
             else
                 Advance();

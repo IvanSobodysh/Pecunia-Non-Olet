@@ -84,6 +84,7 @@ namespace Pecunia.Core
 
             factory.Reserved = null;
             factory.FillBag(visit);
+            Greet(visit);
             Visit = visit;
             Changed?.Invoke();
         }
@@ -99,6 +100,7 @@ namespace Pecunia.Core
             visit.hero = trip.hero;
             visit.greeting = Loc.T("greeting.return");
             factory.FillBag(visit);
+            Greet(visit);
             Present(visit);
         }
 
@@ -197,6 +199,7 @@ namespace Pecunia.Core
             int step = Mathf.Min(visit.revealedFacts, Appraisal.Steps);
             if (def == null || !Appraisal.HasEvidence(visit.item, step))
             {
+                Trust(visit.hero, Reputation.FalseAccusation);
                 if (Patience.Hurt(visit, Patience.FalseAccusation))
                 {
                     Leave("leave");

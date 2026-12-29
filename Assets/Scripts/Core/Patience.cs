@@ -33,6 +33,7 @@ namespace Pecunia.Core
                 return;
 
             visit.fled = true;
+            Trust(visit.hero, Reputation.Waited);
             Changed?.Invoke();
         }
 
@@ -51,6 +52,7 @@ namespace Pecunia.Core
 
             visit.counterTotal = 0;
             visit.fled = gone;
+            Trust(visit.hero, Reputation.NoStock);
             Changed?.Invoke();
             return !gone;
         }

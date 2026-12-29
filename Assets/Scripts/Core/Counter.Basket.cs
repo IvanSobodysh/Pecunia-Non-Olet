@@ -23,7 +23,7 @@ namespace Pecunia.Core
 
             HeroTypeDef type = factory.FindHero(visit.hero.typeId);
             float news = activeEvent != null ? activeEvent.PriceFor(activeEvent.sellerPrice, def.category) : 1f;
-            return Mathf.Max(1, Mathf.RoundToInt(factory.PriceOf(def, item.condition, item.shownPlus) * news
+            return Mathf.Max(1, Mathf.RoundToInt(factory.PriceOf(def, item.condition, item.shownPlus) * news * Reputation.AskFactor(visit.hero)
                 * Mathf.Clamp(type != null ? type.sellPriceMultiplier : 1f, 0.6f, 1.3f)));
         }
 
@@ -72,6 +72,11 @@ namespace Pecunia.Core
             }
 
             int paid = Mathf.Min(offer, asked);
+            int market = 0;
+            foreach (ItemInstance item in basket)
+                market += SuggestedPrice(item);
+            Trust(visit.hero, paid >= market * 0.95f ? Reputation.FairDeal
+                : paid < market * 0.7f ? Reputation.Haggled : Reputation.GoodDeal);
             Money -= paid;
             visit.served = true;
             int left = paid;
@@ -144,12 +149,14 @@ namespace Pecunia.Core
                 {
                     Walk(item);
                     Journal.Record("caught", visit, 0);
+                    Trust(visit.hero, Reputation.Caught);
                     return SaleResult.Caught;
                 }
             }
 
             // Охоче бере до ринкової з надбавкою, але не понад бюджет.
-            int limit = Mathf.RoundToInt(suggested * Mathf.Lerp(1.6f, 1.1f, type.priceKnowledge));
+            int limit = Mathf.RoundToInt(suggested * Mathf.Lerp(1.6f, 1.1f, type.priceKnowledge)
+                * Reputation.PayFactor(visit.hero, Rating));
             limit = Mathf.Min(limit, visit.budget > 0 ? visit.budget : visit.hero.money);
 
             if (ask > limit)
@@ -167,6 +174,8 @@ namespace Pecunia.Core
 
             Money += ask;
             visit.served = true;
+            Trust(visit.hero, ask > suggested * 1.3f ? Reputation.Greedy
+                : ask <= suggested * 1.05f ? Reputation.FairDeal : Reputation.GoodDeal);
             foreach (ItemInstance item in basket)
             {
                 item.ownerHistory.Add(visit.hero.name);
@@ -190,6 +199,7 @@ namespace Pecunia.Core
 
         void Walk(ItemInstance item)
         {
+            Trust(Visit.hero, Reputation.Haggled);
             Visit.fled = true;
             Record("leave", item, 0);
             Changed?.Invoke();
