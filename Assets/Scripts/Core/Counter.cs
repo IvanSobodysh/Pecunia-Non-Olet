@@ -109,16 +109,15 @@ namespace Pecunia.Core
         {
             foreach (ItemDef def in catalog.items)
             {
-                if (def == null || def.rarity != ItemRarity.White || def.level > 3)
+                if (def == null || def.rarity != ItemRarity.White || def.level > 2)
                     continue;
 
-                int copies = def.category == ItemCategory.Consumable ? 3
-                    : def.category == ItemCategory.Armor ? 2
-                    : Appraisal.IsGear(def) ? 1 : rng.NextInt(1, 5);
+                int copies = def.category == ItemCategory.Consumable ? 10
+                    : Appraisal.IsGear(def) ? 1 : rng.NextInt(1, 6);
                 for (int i = 0; i < copies; i++)
                 {
                     // Закупівельна ціна, від якої рахується прибуток.
-                    int cost = Mathf.Max(1, Mathf.RoundToInt(Appraisal.Value(def, 100, 0) * 0.4f));
+                    int cost = Mathf.Max(1, Mathf.RoundToInt(Appraisal.Value(def, 100, 0) * 0.8f));
                     Stock.Add(ItemFactory.Create(def, 100, cost));
                 }
             }

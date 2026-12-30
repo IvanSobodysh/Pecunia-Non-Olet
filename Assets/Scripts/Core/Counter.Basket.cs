@@ -126,7 +126,7 @@ namespace Pecunia.Core
                 ItemDef def = Def(item);
                 bool fits = def != null && (string.IsNullOrEmpty(visit.wantDefId)
                     ? def.category == visit.wantCategory && (!Appraisal.IsGear(def)
-                        || (def.level >= visit.levelMin && def.level <= visit.levelMax && item.condition >= type.minCondition))
+                        || (CustomerFactory.Wears(visit.hero.discipline, def) && def.level >= visit.levelMin && def.level <= visit.levelMax && item.condition >= type.minCondition))
                     : def.id == visit.wantDefId);
                 if (!fits)
                     return SaleResult.NotSuitable;

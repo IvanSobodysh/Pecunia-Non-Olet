@@ -64,7 +64,7 @@ namespace Pecunia.UI
                 : visit.item != null ? ItemName(visit.item) : "";
             if (visit.intent == DealIntent.Sell && visit.shelf.Count > 1)
                 item += " " + Loc.T("and.more");
-            string want = visit.intent == DealIntent.Request ? Loc.T("want." + (int)visit.wantCategory) : "";
+            string want = visit.intent == DealIntent.Request ? Want(visit) : "";
             int price = visit.counterTotal > 0 ? visit.counterTotal
                 : visit.shelf.Count > 0 ? counter.AskTotal(visit.shelf) : visit.price;
             return new Dictionary<string, string>

@@ -14,5 +14,7 @@ namespace Pecunia.Data
         public int trust = 50;
         public bool jerk;
         public bool marked;
+        public Discipline discipline = Discipline.Warrior;
+        public int title;
     }
 }

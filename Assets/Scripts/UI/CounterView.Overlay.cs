@@ -37,7 +37,8 @@ namespace Pecunia.UI
 
         void TickCustomer()
         {
-            if (day.IsEvening)
+            // Поки крамар у майстрів, клієнт чекає.
+            if (day.IsEvening || openShop != null)
                 return;
 
             if (banner.activeSelf)

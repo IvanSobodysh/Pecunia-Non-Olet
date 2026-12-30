@@ -92,6 +92,7 @@ namespace Pecunia.UI
 
             sounds = FindAnyObjectByType<GameAudio>();
             BuildOverlay();
+            SetupMasters();
             day.CallCustomer();
         }
 
@@ -115,6 +116,10 @@ namespace Pecunia.UI
             counter = new Counter(catalog, heroes, rarityTable, rng, startingMoney);
             day = new DayCycle(counter, heroes, catalog, rng, customersPerDay, rent);
             day.Events = Resources.LoadAll<EventDef>("Events");
+            counter.MasterPriceFactor = masterPriceFactor;
+            counter.RepPerItem = repPerItem;
+            counter.RepPerStack = repPerStack;
+            counter.DiscountPerTier = discountPerTier;
             counter.AddStarterStock();
             counter.Changed += Rebuild;
         }
@@ -420,7 +425,7 @@ namespace Pecunia.UI
                 basket.RemoveAll(item => !here || !Contains(counter.Stock.Items, item));
 
             var mine = new List<ItemInstance>();
-            for (int i = counter.Stock.Items.Count - 1; i >= 0 && mine.Count < Cells; i--)
+            for (int i = counter.Stock.Items.Count - 1; i >= 0; i--)
             {
                 if (!basket.Contains(counter.Stock.Items[i]) && TabOf(counter.Def(counter.Stock.Items[i])) == tab)
                     mine.Add(counter.Stock.Items[i]);
@@ -431,19 +436,27 @@ namespace Pecunia.UI
             if (request)
             {
                 put = Put;
-                take = item => { Sound(Sfx.Item); basket.Remove(item); Changed(); };
+                take = item =>
+                {
+                    Sound(Sfx.Item);
+                    if (Stacks(item))
+                        basket.RemoveAll(other => other.defId == item.defId);
+                    else
+                        basket.Remove(item);
+                    Changed();
+                };
             }
 
             Label("PlayerTitle").text = Loc.T("tab." + tab);
             Fill(stockRoot, mine, Cells, put);
             Fill(heroRoot, theirs, Cells, null);
             // На столі лише викладені речі, того ж розміру, що й в інвентарі.
-            Fill(basketRoot, basket, basket.Count, take);
+            Fill(basketRoot, basket, -1, take);
 
             heroPanel.SetActive(visit != null);
             heroTitle.text = visit != null ? visit.hero.name : "";
             heroName.text = visit != null ? (visit.hero.marked ? "✖ " : "") + visit.hero.name : "";
-            heroClass.text = visit != null ? HeroTitle(visit.hero.typeId) + " · " + Loc.T("trust", visit.hero.trust) : "";
+            heroClass.text = visit != null ? Loc.T("title." + (int)visit.hero.discipline + "." + visit.hero.title) + " · " + HeroTitle(visit.hero.typeId) + " · " + Loc.T("trust", visit.hero.trust) : "";
             if (here && !visit.served)
             {
                 // Без панелі запиту інформація лишається на старому місці.
@@ -701,12 +714,59 @@ namespace Pecunia.UI
             Rebuild();
         }
 
+        // Стек кладеться одним кліком: стільки, скільки просить герой.
         void Put(ItemInstance item)
         {
             Sound(Sfx.Item);
-            if (basket.Count < BasketCells && !basket.Contains(item))
-                basket.Add(item);
+            CustomerVisit visit = counter.Visit;
+            int count = 1;
+            if (visit != null && visit.wantDefId == item.defId)
+                count = Mathf.Max(1, visit.wantCount - basket.FindAll(other => other.defId == item.defId).Count);
+
+            for (int i = counter.Stock.Items.Count - 1; i >= 0 && count > 0; i--)
+            {
+                ItemInstance next = counter.Stock.Items[i];
+                bool same = next == item || (Stacks(item) && next.defId == item.defId);
+                if (same && !basket.Contains(next))
+                {
+                    basket.Add(next);
+                    count--;
+                }
+            }
+
             Changed();
+        }
+
+        bool Stacks(ItemInstance item)
+        {
+            ItemDef def = counter.Def(item);
+            return def != null && !Appraisal.IsGear(def);
+        }
+
+        // Одна комірка на кожну річ або на весь стек.
+        List<ItemInstance> Grouped(IReadOnlyList<ItemInstance> items, Dictionary<string, int> counts)
+        {
+            var cells = new List<ItemInstance>();
+            foreach (ItemInstance item in items)
+            {
+                if (!Stacks(item))
+                    cells.Add(item);
+                else if (counts.ContainsKey(item.defId))
+                    counts[item.defId]++;
+                else
+                {
+                    counts[item.defId] = 1;
+                    cells.Add(item);
+                }
+            }
+
+            return cells;
+        }
+
+        static string ConditionText(int condition)
+        {
+            string color = condition >= 75 ? "#57d957" : condition >= 50 ? "#ffd83d" : condition >= 25 ? "#ff9a2e" : "#ff4a4a";
+            return "<color=" + color + ">" + condition + "</color>";
         }
 
         void Changed()
@@ -730,6 +790,10 @@ namespace Pecunia.UI
         void Fill(RectTransform root, IReadOnlyList<ItemInstance> items, int cells, System.Action<ItemInstance> click)
         {
             Clear(root);
+            var counts = new Dictionary<string, int>();
+            items = Grouped(items, counts);
+            if (cells < 0)
+                cells = items.Count;
             GameObject prefab = Resources.Load<GameObject>("UI/Slot");
             for (int i = 0; i < cells; i++)
             {
@@ -756,6 +820,13 @@ namespace Pecunia.UI
                 icon.enabled = icon.sprite != null;
                 label.text = icon.enabled ? "" : ItemName(item);
                 label.overflowMode = TextOverflowModes.Ellipsis;
+                // У кутку: кількість у стеку або міцність спорядження.
+                if (def != null)
+                {
+                    string corner = Appraisal.IsGear(def) ? ConditionText(item.condition) : "×" + counts[item.defId];
+                    label.text = icon.enabled ? corner : label.text + "\n" + corner;
+                    label.alignment = icon.enabled ? TextAlignmentOptions.BottomRight : TextAlignmentOptions.Center;
+                }
 
                 if (click != null)
                 {
@@ -791,7 +862,12 @@ namespace Pecunia.UI
             {
                 text += "\n" + Loc.T("category." + (int)def.category);
                 text += "\n" + Loc.T("tip.level", def.level);
-                text += "\n" + Loc.T("tip.condition", item.condition);
+                if (Appraisal.IsGear(def))
+                {
+                    text += "\n" + Loc.T("tip.condition", ConditionText(item.condition));
+                    if (def.discipline != Discipline.Any)
+                        text += "\n" + Loc.T("discipline." + (int)def.discipline + "." + (int)def.category);
+                }
                 if (Appraisal.IsGear(def))
                 {
                     // Показники відповідають тій заточці, яку гравець бачить.
@@ -842,6 +918,8 @@ namespace Pecunia.UI
         static string Want(CustomerVisit visit)
         {
             string want = Loc.T("want." + (int)visit.wantCategory);
+            if (visit.wantCategory == ItemCategory.Weapon || visit.wantCategory == ItemCategory.Armor)
+                want += " (" + Loc.T("discipline." + (int)visit.hero.discipline + "." + (int)visit.wantCategory) + ")";
             int index = (int)visit.wantRarity - (int)ItemRarity.White;
             return index > 0 ? want + " " + Loc.T("rarity." + index) : want;
         }

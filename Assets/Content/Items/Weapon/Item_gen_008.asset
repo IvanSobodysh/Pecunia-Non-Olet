@@ -26,3 +26,4 @@ MonoBehaviour:
   level: 1
   baseStat: 4
   description: "\u0414\u0440\u0438\u043d. \u041f\u0440\u043e\u0441\u0442\u043e \u0434\u0440\u0438\u043d. \u0427\u0435\u0441\u043d\u0430 \u0440\u0456\u0447."
+  discipline: 1

@@ -7,6 +7,10 @@ namespace Pecunia.Core
     {
         public static ItemInstance Create(ItemDef def, int condition, int buyPrice)
         {
+            // Міцність є лише у спорядження.
+            if (def != null && !Appraisal.IsGear(def))
+                condition = 100;
+
             return new ItemInstance
             {
                 uid = System.Guid.NewGuid().ToString("N"),

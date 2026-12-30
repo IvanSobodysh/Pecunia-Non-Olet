@@ -3,6 +3,8 @@ using UnityEngine;
 
 namespace Pecunia.Data
 {
+    public enum Discipline { Any = 0, Warrior = 1, Mage = 2, Archer = 3 }
+
     [CreateAssetMenu(fileName = "Item", menuName = "Pecunia/Item")]
     public sealed class ItemDef : ScriptableObject
     {
@@ -12,6 +14,8 @@ namespace Pecunia.Data
         public ItemRarity rarity;
         public int basePrice;
         public int power;
+        [Tooltip("Хто може носити. Any = будь-хто.")]
+        public Discipline discipline;
         [Range(1, 10)] public int level = 1;
         [Tooltip("Базовий урон зброї, захист броні або бонус амулета.")]
         public int baseStat;

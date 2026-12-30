@@ -194,13 +194,14 @@ namespace Pecunia.Core
 
             ItemCategory want = (ItemCategory)ItemCategory.Weapon;
             ItemDef inStock = null;
+            HeroInstance hero = MakeHero(type);
             var affordable = new List<ItemDef>();
             if (stock != null)
             {
                 for (int i = 0; i < stock.Items.Count; i++)
                 {
                     ItemDef def = items.Find(stock.Items[i].defId);
-                    if (def != null && Suits(type, def))
+                    if (def != null && Suits(type, def, hero.discipline))
                         affordable.Add(def);
                 }
             }
@@ -217,11 +218,10 @@ namespace Pecunia.Core
             }
 
             string wanted = Specific(want) ? PickWanted(want, inStock, null) : null;
-            ItemDef sample = wanted != null ? items.Find(wanted) : inStock ?? Sample(type, want);
-            int count = wanted != null ? rng.NextInt(1, 4) : 1;
+            ItemDef sample = wanted != null ? items.Find(wanted) : inStock ?? Sample(type, want, hero.discipline);
+            int count = wanted != null ? rng.NextInt(2, 11) : 1;
             int price = (sample != null ? PriceOf(sample, 100, 0) : 50) * count;
 
-            HeroInstance hero = MakeHero(type);
             return new CustomerVisit
             {
                 hero = hero,
@@ -239,17 +239,23 @@ namespace Pecunia.Core
             };
         }
 
-        static bool Suits(HeroTypeDef type, ItemDef def)
+        static bool Suits(HeroTypeDef type, ItemDef def, Discipline who)
         {
-            return !Appraisal.IsGear(def) || (def.level >= type.levelMin && def.level <= type.levelMax);
+            return !Appraisal.IsGear(def) || (def.level >= type.levelMin && def.level <= type.levelMax
+                && Wears(who, def));
         }
 
-        ItemDef Sample(HeroTypeDef type, ItemCategory category)
+        public static bool Wears(Discipline who, ItemDef def)
+        {
+            return def.discipline == Discipline.Any || def.discipline == who;
+        }
+
+        ItemDef Sample(HeroTypeDef type, ItemCategory category, Discipline who)
         {
             var pool = new List<ItemDef>();
             foreach (ItemDef def in items.items)
             {
-                if (def != null && def.category == category && Suits(type, def))
+                if (def != null && def.category == category && Suits(type, def, who))
                     pool.Add(def);
             }
 
@@ -303,6 +309,9 @@ namespace Pecunia.Core
                     if (Appraisal.IsGear(def))
                         extraItem.plus = extraItem.shownPlus = RollPlus(rng);
                     visit.bag.Add(extraItem);
+                    // Зілля та ресурси герої носять пачками.
+                    for (int extra = Appraisal.IsGear(def) ? 0 : rng.NextInt(0, 4); extra > 0; extra--)
+                        visit.bag.Add(ItemFactory.Create(def, 100, 0));
                 }
             }
 
@@ -312,8 +321,8 @@ namespace Pecunia.Core
                 return;
 
             visit.shelf.Add(visit.item);
-            int extra = rng.NextInt(0, 3);
-            for (int i = 1; i < visit.bag.Count && extra > 0; i++, extra--)
+            int shelfExtra = rng.NextInt(0, 3);
+            for (int i = 1; i < visit.bag.Count && shelfExtra > 0; i++, shelfExtra--)
                 visit.shelf.Add(visit.bag[i]);
         }
 
@@ -362,7 +371,7 @@ namespace Pecunia.Core
 
                 visit.wantCategory = category;
                 visit.wantDefId = id;
-                visit.wantCount = rng.NextInt(1, 4);
+                visit.wantCount = rng.NextInt(2, 11);
                 visit.budget = Budget(PriceOf(wanted, 100, 0) * visit.wantCount);
                 return true;
             }
@@ -371,7 +380,7 @@ namespace Pecunia.Core
             ItemCategory next = gear[rng.NextIndex(gear.Length)];
             if (next == old)
                 next = gear[((int)next + 1) % gear.Length];
-            ItemDef sample = Sample(type, next);
+            ItemDef sample = Sample(type, next, visit.hero.discipline);
             if (sample == null)
                 return false;
 
@@ -554,6 +563,10 @@ namespace Pecunia.Core
                 look = rng.NextInt(0, 1000000),
                 trust = rng.NextInt(40, 61)
             };
+            hero.discipline = type.id == "mage" ? Discipline.Mage
+                : rng.NextFloat() < (type.id == "champion" ? 0.65f : 0.4f) ? Discipline.Warrior
+                : type.id != "champion" && rng.NextFloat() < 0.4f ? Discipline.Mage : Discipline.Archer;
+            hero.title = rng.NextInt(0, 5);
             // Дехто гніда від народження.
             hero.jerk = rng.NextFloat() < 0.12f;
             if (hero.jerk)
